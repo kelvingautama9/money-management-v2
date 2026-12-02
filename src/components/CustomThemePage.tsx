@@ -105,13 +105,6 @@ export const CustomThemePage: React.FC<CustomThemePageProps> = ({
       desc: 'Editorial Paper',
       icon: <Palette className="w-5 h-5 text-amber-700" />,
       color: 'from-[#fefcf8] to-[#f5f2eb]'
-    },
-    {
-      id: 'midnight',
-      label: 'Midnight OLED',
-      desc: 'Pure Deep Black',
-      icon: <MoonStar className="w-5 h-5 text-purple-400" />,
-      color: 'from-black to-slate-950'
     }
   ];
 

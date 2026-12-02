@@ -35,6 +35,8 @@ interface RetirementInvestmentCalculatorProps {
   settings: GlassSettings;
   currentNetWorth?: number;
   currentInvestment?: number;
+  currentMonthlyExpense?: number;
+  currentMonthlySavings?: number;
   onBack?: () => void;
   isOpen?: boolean;
   onClose?: () => void;
@@ -65,36 +67,35 @@ export const RetirementInvestmentCalculator: React.FC<RetirementInvestmentCalcul
   settings,
   currentNetWorth = 0,
   currentInvestment = 0,
+  currentMonthlyExpense = 0,
+  currentMonthlySavings = 0,
   onBack,
   isOpen,
   onClose
 }) => {
-  // If isOpen is explicitly passed as false (legacy modal usage), don't render
   if (isOpen === false) return null;
 
-  // Dark vs Light Mode
-  // User directive:
-  // - "color palette pada dark mode khusus kalkulator investasi sudah bagus jangan dirubah"
-  // - "color palette pada light mode khusus kalkulator investasi berbentrokan dan sulit dilihat. perbaiki kobinasi warnanya agar mudah dibaca, dan ditandai user apabaila minus atau kuranga, maka angka jadi merah jika surplus maka angka jadi hijau. text biasa warnanya hitam"
   const isDark = settings?.themeMode !== 'light' && settings?.themeMode !== 'beige';
 
-  // Active view tab for the results side: 'overview' | 'timeline' | 'insights'
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'insights'>('overview');
   const [copied, setCopied] = useState<boolean>(false);
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
 
-  // --- CORE PARAMETERS (Mathematical Model) ---
-  // Step 1: Pengeluaran Saat Ini
-  const [monthlyExpense, setMonthlyExpense] = useState<number>(4000000);
+  // --- CORE PARAMETERS (Pre-populated from actual Google Sheet data when available) ---
+  const [monthlyExpense, setMonthlyExpense] = useState<number>(() =>
+    currentMonthlyExpense > 0 ? Math.round(currentMonthlyExpense) : 4000000
+  );
 
-  // Step 2: Horizon Usia & Inflasi
   const [currentAge, setCurrentAge] = useState<number>(25);
   const [retirementAge, setRetirementAge] = useState<number>(60);
   const [inflationRate, setInflationRate] = useState<number>(4);
 
-  // Step 3: Investasi & Portofolio
-  const [initialFund, setInitialFund] = useState<number>(50000000);
-  const [monthlyContribution, setMonthlyContribution] = useState<number>(2000000);
+  const [initialFund, setInitialFund] = useState<number>(() =>
+    currentInvestment > 0 ? Math.round(currentInvestment) : currentNetWorth > 0 ? Math.round(currentNetWorth) : 50000000
+  );
+  const [monthlyContribution, setMonthlyContribution] = useState<number>(() =>
+    currentMonthlySavings > 0 ? Math.round(currentMonthlySavings) : 2000000
+  );
   const [expectedReturnRate, setExpectedReturnRate] = useState<number>(8);
 
   // Click outside tooltip dismisser

@@ -455,15 +455,60 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
       {/* TAB 1: FORM INPUT CEPAT */}
       {activeTab === 'input' && (
         <div className="space-y-4">
-          <GlassContainer settings={settings} className={`p-5 sm:p-7 relative shadow-2xl ${isLight ? 'border-slate-200' : ''}`}>
-            <div className={`flex items-center justify-between pb-4 border-b ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+          {/* 1-CLICK QUICK PRESET TEMPLATES & DATA RECONCILIATION CHECK */}
+          <div className={`p-3.5 rounded-xl border space-y-2.5 ${
+            isDark ? 'bg-[#131822] border-[#263042] text-[#f8fafc]' : 'bg-white border-[#dfd7c6] text-[#1c1917] shadow-2xs'
+          }`}>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-75">
+                ⚡ 1-Click Preset Cepat (Isi Otomatis Kategori, Akun & Nominal)
+              </span>
+              <span className="text-[10px] font-mono opacity-65">
+                Tekan Enter di kolom nominal/catatan untuk langsung simpan
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { label: 'Makan / Jajan 25K', kat: 'Jajan', acc: 'Bank BCA', amt: 25000, tipe: 'Expense' as TransactionType, note: 'Makan & Jajan Harian' },
+                { label: 'Transport / Bensin 50K', kat: 'Transport', acc: 'Jago-Transport', amt: 50000, tipe: 'Expense' as TransactionType, note: 'Transport & Bensin' },
+                { label: 'Token Listrik 300K', kat: 'Listrik', acc: 'Allo Bank', amt: 300000, tipe: 'Expense' as TransactionType, note: 'Token Listrik Bulanan' },
+                { label: 'Dating / Weekend 150K', kat: 'Dating', acc: 'Blu BCA - Date', amt: 150000, tipe: 'Expense' as TransactionType, note: 'Weekend Date' },
+                { label: 'Entertainment 100K', kat: 'Entertainment', acc: 'Jago-Entertainment', amt: 100000, tipe: 'Expense' as TransactionType, note: 'Hiburan & Langganan' },
+                { label: 'Top-Up Investasi 1 Jt', kat: 'Transfer Internal', acc: 'Investasi', amt: 1000000, tipe: 'Transfer Masuk' as TransactionType, note: 'Top Up DCA Investasi' }
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSelectedType(preset.tipe);
+                    setSelectedCategory(preset.kat);
+                    setSelectedAccount(preset.acc);
+                    setNominal(String(preset.amt));
+                    setCatatan(preset.note);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer active:scale-95 ${
+                    isDark
+                      ? 'bg-[#1a2130] hover:bg-[#232c3d] border-[#2e3a4f] text-slate-200'
+                      : 'bg-[#faf7f2] hover:bg-stone-100 border-[#dfd7c6] text-[#1c1917]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <GlassContainer settings={settings} className={`p-4 sm:p-5 relative ${isLight ? 'border-[#dfd7c6]' : ''}`}>
+            <div className={`flex items-center justify-between pb-3 border-b ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-md">
+                <div className="w-8 h-8 rounded-lg bg-[#1d4ed8] flex items-center justify-center text-white">
                   <PlusCircle className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className={`text-base sm:text-lg font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                    Input Transaksi
+                  <h2 className={`text-sm sm:text-base font-extrabold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                    Input Transaksi & Mutasi
                   </h2>
                   <span className={`text-[11px] block ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                     Tab Aktif: <strong className={isLight ? 'text-slate-900 font-bold' : 'text-slate-200'}>{bulan}</strong>
@@ -472,13 +517,13 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-3.5 space-y-3.5">
               {/* Type Switcher */}
               <div
-                className={`p-1.5 rounded-2xl grid grid-cols-4 gap-1.5 transition-all shadow-inner border ${
+                className={`p-1 rounded-xl grid grid-cols-4 gap-1.5 transition-all border ${
                   isLight
-                    ? 'bg-slate-100/90 border-slate-300/90'
-                    : 'bg-slate-900/80 border-white/10'
+                    ? 'bg-[#faf7f2] border-[#dfd7c6]'
+                    : 'bg-[#1a2130] border-[#2e3a4f]'
                 }`}
               >
                 {(

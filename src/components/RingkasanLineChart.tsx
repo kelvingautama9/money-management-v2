@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
 import { ChartConfig, ChartContainer, ChartTooltip } from '@/components/ui/line-charts-9';
-import { TrendingUp, TrendingDown, ArrowUpRight } from 'lucide-react';
+import { TrendingUp, TrendingDown } from 'lucide-react';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from 'recharts';
 import { formatRupiah } from '../lib/sheetsApi';
 import { InvestmentHistory, Transaction, SheetSummary } from '../types';
@@ -725,371 +724,316 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
     return null;
   };
 
-  const detectedTabsListText = useMemo(() => {
-    if (chartPoints.length === 0) return `Periode ${currentMonthSheet}`;
-    const names = chartPoints.map((p) => p.date).join(', ');
-    return `${chartPoints.length} Tab Rekap Terbaca (${names})`;
-  }, [chartPoints, currentMonthSheet]);
-
   return (
-    <Card
-      className={`w-full overflow-hidden border transition-all duration-300 rounded-2xl ${
-        isDark
-          ? 'bg-slate-900/70 border-white/10 shadow-lg text-white'
-          : 'bg-white border-slate-200 shadow-xs text-slate-900'
-      }`}
-    >
-      <CardContent className="flex flex-col items-stretch gap-4 p-5 sm:p-6">
-        {/* Header: Title, Metric, Growth Indicator, and Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div>
-            <div className={`flex items-center flex-wrap gap-2 text-xs font-medium mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              <span className="uppercase tracking-wider font-semibold">
-                {chartMode === 'networth' ? 'Tren Total Aset Lintas Bulan' : 'Arus Kas Bersih Lintas Bulan'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono text-[11px]">{detectedTabsListText}</span>
-            </div>
+    <div className="w-full flex flex-col gap-3">
+      {/* Top Row: Clean Metric + Symmetrical Mode Switcher */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-baseline flex-wrap gap-2">
+          <span
+            className={`text-xl sm:text-2xl font-black font-mono tracking-tight tabular-nums ${
+              isDark ? 'text-white' : 'text-slate-900'
+            }`}
+          >
+            {displayMoney(displayMainValue)}
+          </span>
 
-            <div className="flex flex-wrap items-baseline gap-2.5">
-              <span className={`text-2xl sm:text-3xl font-black font-mono tracking-tight tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                {displayMoney(displayMainValue)}
-              </span>
-
-              {hasComparison && (
-                <span
-                  className={`inline-flex items-center gap-1 text-xs font-semibold font-mono ${
-                    changePct >= 0
-                      ? isDark ? 'text-emerald-400' : 'text-emerald-600'
-                      : isDark ? 'text-rose-400' : 'text-rose-600'
-                  }`}
-                >
-                  {changePct >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                  <span>
-                    {changeDiff >= 0 ? `+${displayMoney(changeDiff)}` : displayMoney(changeDiff)} ({changePct >= 0 ? `+${changePct}%` : `${changePct}%`})
-                  </span>
-                  <span className="font-normal opacity-75 text-[11px]">
-                    {prevMonthLabel} → {activeMonthLabel}
-                  </span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Right Action: Mode Switcher, Sort Order Toggle, & Portfolio Shortcut */}
-          <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-            {/* Primary Chart Mode: Total Aset vs Arus Kas */}
-            <div className={`p-1 rounded-xl border flex items-center gap-1 ${
-              isDark ? 'bg-slate-800/80 border-white/10' : 'bg-slate-100 border-slate-200'
-            }`}>
-              <button
-                onClick={() => setChartMode('networth')}
-                className={`text-xs font-semibold px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  chartMode === 'networth'
-                    ? isDark
-                      ? 'bg-slate-700 text-white shadow-xs'
-                      : 'bg-white text-slate-900 shadow-xs'
-                    : isDark
-                      ? 'text-slate-400 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Total Aset
-              </button>
-              <button
-                onClick={() => setChartMode('cashflow')}
-                className={`text-xs font-semibold px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  chartMode === 'cashflow'
-                    ? isDark
-                      ? 'bg-slate-700 text-white shadow-xs'
-                      : 'bg-white text-slate-900 shadow-xs'
-                    : isDark
-                      ? 'text-slate-400 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Arus Kas
-              </button>
-            </div>
-
-            {/* X-Axis Order Toggle: Kalender vs Urutan Tab Sheet */}
-            <button
-              onClick={() => setSortOrderMode((prev) => (prev === 'calendar' ? 'sheet_order' : 'calendar'))}
-              className={`text-xs font-medium px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${
-                isDark
-                  ? 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
-                  : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+          {hasComparison && (
+            <span
+              className={`inline-flex items-center gap-1 text-xs font-bold font-mono px-2 py-0.5 rounded-md border ${
+                changePct >= 0
+                  ? isDark
+                    ? 'bg-emerald-950/60 border-emerald-800 text-emerald-300'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : isDark
+                  ? 'bg-rose-950/60 border-rose-800 text-rose-300'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
               }`}
-              title="Ubah urutan sumbu X antara urutan Kalender atau urutan posisi Tab di Google Sheet"
             >
-              Urutan: {sortOrderMode === 'calendar' ? 'Kalender' : 'Tab Sheet'}
-            </button>
-
-            {chartMode === 'networth' && (
-              <button
-                onClick={() => setShowComponentLines((prev) => !prev)}
-                className={`text-xs font-medium px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${
-                  showComponentLines
-                    ? isDark
-                      ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
-                      : 'bg-sky-50 border-sky-200 text-sky-700'
-                    : isDark
-                      ? 'bg-white/5 border-white/10 text-slate-400'
-                      : 'bg-slate-100 border-slate-200 text-slate-600'
-                }`}
-                title="Tampilkan/sembunyikan garis rincian Kas Cair vs Portofolio Investasi"
-              >
-                Rincian Kas & Investasi
-              </button>
-            )}
-
-            {onNavigate && (
-              <button
-                onClick={() => onNavigate('portfolio')}
-                className={`text-xs font-semibold px-3 py-1.5 rounded-xl border transition active:scale-95 flex items-center gap-1.5 cursor-pointer ${
-                  isDark
-                    ? 'bg-white/10 hover:bg-white/15 border-white/15 text-slate-200 hover:text-white'
-                    : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700 hover:text-slate-900 shadow-xs'
-                }`}
-              >
-                <span>Aset</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+              {changePct >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+              <span>{changePct >= 0 ? `+${changePct}%` : `${changePct}%`}</span>
+              <span className="opacity-70 font-normal text-[10px]">
+                ({prevMonthLabel}→{activeMonthLabel})
+              </span>
+            </span>
+          )}
         </div>
 
-        {/* Summary Metrics & Legend Bar */}
-        <div className="flex items-center justify-between flex-wrap gap-2.5 text-xs pb-3 border-b border-slate-200/80 dark:border-white/10">
-          <div className="flex items-center flex-wrap gap-4">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-sky-500 inline-block" />
-              <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>
-                {chartMode === 'networth' ? 'Total Aset' : 'Arus Kas Bersih'}
-              </span>
-            </div>
+        {/* Symmetrical Controls Row (Always 1 clean row, equal height) */}
+        <div className="flex items-center gap-1.5 w-full sm:w-auto">
+          <div
+            className={`flex-1 sm:flex-initial grid grid-cols-2 p-0.5 rounded-lg border ${
+              isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-stone-100 border-stone-200/90'
+            }`}
+          >
+            <button
+              onClick={() => setChartMode('networth')}
+              className={`text-[11px] font-bold px-3 py-1 rounded-md transition-colors cursor-pointer text-center ${
+                chartMode === 'networth'
+                  ? isDark
+                    ? 'bg-[#131822] text-white shadow-2xs border border-[#2e3a4f]'
+                    : 'bg-white text-slate-900 shadow-2xs'
+                  : isDark
+                  ? 'text-slate-400 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Total Aset
+            </button>
+            <button
+              onClick={() => setChartMode('cashflow')}
+              className={`text-[11px] font-bold px-3 py-1 rounded-md transition-colors cursor-pointer text-center ${
+                chartMode === 'cashflow'
+                  ? isDark
+                    ? 'bg-[#131822] text-white shadow-2xs border border-[#2e3a4f]'
+                    : 'bg-white text-slate-900 shadow-2xs'
+                  : isDark
+                  ? 'text-slate-400 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Arus Kas
+            </button>
+          </div>
+
+          {chartMode === 'networth' && (
+            <button
+              onClick={() => setShowComponentLines((prev) => !prev)}
+              className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                showComponentLines
+                  ? isDark
+                    ? 'bg-sky-950/60 border-sky-700 text-sky-300'
+                    : 'bg-sky-50 border-sky-200 text-sky-700'
+                  : isDark
+                  ? 'bg-[#1a2130] border-[#2e3a4f] text-slate-400'
+                  : 'bg-stone-100 border-stone-200 text-slate-600'
+              }`}
+              title="Tampilkan/sembunyikan garis rincian Kas vs Investasi"
+            >
+              Rincian
+            </button>
+          )}
+
+          <button
+            onClick={() => setSortOrderMode((prev) => (prev === 'calendar' ? 'sheet_order' : 'calendar'))}
+            className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+              isDark
+                ? 'bg-[#1a2130] hover:bg-[#232c3d] border-[#2e3a4f] text-slate-300'
+                : 'bg-stone-100 hover:bg-stone-200/80 border-stone-200 text-slate-700'
+            }`}
+            title="Urutan Sumbu X: Kalender vs Tab Sheet"
+          >
+            {sortOrderMode === 'calendar' ? 'Kalender' : 'Urutan Tab'}
+          </button>
+        </div>
+      </div>
+
+      {/* Symmetrical 3-Column Breakdown Strip (Identical height & alignment on Mobile & Desktop) */}
+      <div className="grid grid-cols-3 gap-2">
+        <div
+          className={`p-2 rounded-lg border flex flex-col justify-between ${
+            isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-[#faf7f2] border-[#e6dfd1]'
+          }`}
+        >
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+            <span className="text-[10px] font-bold uppercase opacity-65 truncate">
+              {chartMode === 'networth' ? 'Kas & Rekening' : 'Pemasukan'}
+            </span>
+          </div>
+          <span className="text-xs font-extrabold font-mono tabular-nums mt-1 truncate">
+            {displayMoney(chartMode === 'networth' ? cashStandbyDanaDarurat : totalPemasukan)}
+          </span>
+        </div>
+
+        <div
+          className={`p-2 rounded-lg border flex flex-col justify-between ${
+            isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-[#faf7f2] border-[#e6dfd1]'
+          }`}
+        >
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
+            <span className="text-[10px] font-bold uppercase opacity-65 truncate">
+              {chartMode === 'networth' ? `Investasi (${secondaryRatioPct}%)` : 'Pengeluaran'}
+            </span>
+          </div>
+          <span className="text-xs font-extrabold font-mono tabular-nums mt-1 truncate">
+            {displayMoney(chartMode === 'networth' ? totalInvestment : totalPengeluaran)}
+          </span>
+        </div>
+
+        <div
+          className={`p-2 rounded-lg border flex flex-col justify-between ${
+            isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-[#faf7f2] border-[#e6dfd1]'
+          }`}
+        >
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
+            <span className="text-[10px] font-bold uppercase opacity-65 truncate">
+              Rentang Min–Max
+            </span>
+          </div>
+          <span className="text-xs font-extrabold font-mono tabular-nums mt-1 truncate">
+            {formatCondensedRupiah(lowValue)} – {formatCondensedRupiah(highValue)}
+          </span>
+        </div>
+      </div>
+
+      {/* Chart Area (Full-width responsive on Mobile & Desktop) */}
+      {chartPoints.length > 0 ? (
+        <ChartContainer
+          config={chartConfig}
+          className="h-56 sm:h-68 w-full !aspect-auto [&_.recharts-curve.recharts-tooltip-cursor]:stroke-initial"
+        >
+          <ComposedChart
+            data={chartPoints}
+            margin={{
+              top: 12,
+              right: 10,
+              left: 0,
+              bottom: 4,
+            }}
+          >
+            <defs>
+              <linearGradient id="ringkasanAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={chartConfig.value.color} stopOpacity={isDark ? 0.2 : 0.14} />
+                <stop offset="100%" stopColor={chartConfig.value.color} stopOpacity={0.0} />
+              </linearGradient>
+            </defs>
+
+            <CartesianGrid
+              strokeDasharray="4 6"
+              stroke={isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}
+              horizontal={true}
+              vertical={false}
+            />
+
+            {activeRefDate && (
+              <ReferenceLine
+                x={activeRefDate}
+                stroke={isDark ? 'rgba(56, 189, 248, 0.35)' : 'rgba(2, 132, 199, 0.35)'}
+                strokeDasharray="3 3"
+                strokeWidth={1.2}
+              />
+            )}
+
+            <XAxis
+              dataKey="date"
+              axisLine={false}
+              tickLine={false}
+              tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }}
+              tickMargin={8}
+              interval="preserveStartEnd"
+            />
+
+            <YAxis
+              axisLine={false}
+              tickLine={false}
+              width={44}
+              tick={{ fontSize: 10, fill: isDark ? '#94a3b8' : '#64748b' }}
+              tickFormatter={(value) => formatCondensedRupiah(value)}
+              tickMargin={4}
+              domain={yAxisDomain}
+            />
+
+            <ChartTooltip
+              content={<CustomTooltip />}
+              cursor={{
+                strokeDasharray: '3 3',
+                stroke: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.2)',
+              }}
+            />
+
+            <Area
+              type="monotone"
+              dataKey="value"
+              stroke="none"
+              fill="url(#ringkasanAreaGrad)"
+              isAnimationActive={false}
+            />
 
             {chartMode === 'networth' && showComponentLines && (
               <>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-0.5 bg-emerald-500 inline-block" />
-                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>
-                    Kas & Rekening: <strong className="font-mono">{displayMoney(cashStandbyDanaDarurat)}</strong>
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-0.5 bg-indigo-400 inline-block" />
-                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>
-                    Investasi: <strong className="font-mono">{displayMoney(totalInvestment)}</strong> ({secondaryRatioPct}%)
-                  </span>
-                </div>
+                <Line
+                  type="monotone"
+                  dataKey="kasCair"
+                  stroke={chartConfig.kasCair.color}
+                  strokeWidth={1.5}
+                  strokeDasharray="4 4"
+                  dot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="investasi"
+                  stroke={chartConfig.investasi.color}
+                  strokeWidth={1.5}
+                  strokeDasharray="2 3"
+                  dot={false}
+                  isAnimationActive={false}
+                />
               </>
             )}
 
-            {chartMode === 'cashflow' && (
-              <div className="flex items-center gap-2">
-                <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>
-                  Surplus ({currentMonthSheet}):
-                </span>
-                <span className="font-semibold font-mono tabular-nums">
-                  {displayMoney(netCashflow)}
-                </span>
-                <span className={`font-mono text-[11px] ${
-                  secondaryRatioPct >= 0
-                    ? isDark ? 'text-emerald-400' : 'text-emerald-600'
-                    : isDark ? 'text-rose-400' : 'text-rose-600'
-                }`}>
-                  ({secondaryRatioPct >= 0 ? '+' : ''}{secondaryRatioPct}% Income)
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className={`flex items-center flex-wrap gap-4 text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-            <span>
-              Tertinggi{highPoint ? ` (${highPoint.date})` : ''}:{' '}
-              <span className={`font-semibold font-mono tabular-nums ${isDark ? 'text-sky-400' : 'text-sky-600'}`}>
-                {formatCondensedRupiah(highValue)}
-              </span>
-            </span>
-            <span>
-              Terendah{lowPoint ? ` (${lowPoint.date})` : ''}:{' '}
-              <span className={`font-semibold font-mono tabular-nums ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                {formatCondensedRupiah(lowValue)}
-              </span>
-            </span>
-            <span>
-              Perubahan:{' '}
-              <span className={`font-semibold font-mono tabular-nums ${
-                changePct >= 0
-                  ? isDark ? 'text-emerald-400' : 'text-emerald-600'
-                  : isDark ? 'text-rose-400' : 'text-rose-600'
-              }`}>
-                {changePct >= 0 ? `+${changePct}%` : `${changePct}%`}
-              </span>
-            </span>
-          </div>
-        </div>
-
-        {/* Chart Area or Honest Empty State */}
-        {chartPoints.length > 0 ? (
-          <ChartContainer
-            config={chartConfig}
-            className="h-64 sm:h-80 w-full !aspect-auto [&_.recharts-curve.recharts-tooltip-cursor]:stroke-initial"
-          >
-            <ComposedChart
-              data={chartPoints}
-              margin={{
-                top: 16,
-                right: 18,
-                left: 4,
-                bottom: 8,
+            <Line
+              type="monotone"
+              dataKey="value"
+              stroke={chartConfig.value.color}
+              strokeWidth={2.25}
+              isAnimationActive={false}
+              dot={(props: any) => {
+                const { cx, cy, payload } = props;
+                if (cx === undefined || cy === undefined) return <g key={`empty-${payload?.date}`} />;
+                const isCurr = Boolean(payload?.isCurrent);
+                return (
+                  <circle
+                    key={`dot-${payload.date}-${payload.tabName}`}
+                    cx={cx}
+                    cy={cy}
+                    r={isCurr ? 5.5 : 4}
+                    fill={isCurr ? (isDark ? '#38bdf8' : '#0284c7') : chartConfig.value.color}
+                    stroke={isDark ? '#0f172a' : '#ffffff'}
+                    strokeWidth={isCurr ? 2.2 : 1.8}
+                  />
+                );
               }}
+              activeDot={{
+                r: 6,
+                fill: chartConfig.value.color,
+                stroke: isDark ? '#0f172a' : '#ffffff',
+                strokeWidth: 2,
+              }}
+            />
+          </ComposedChart>
+        </ChartContainer>
+      ) : (
+        <div
+          className={`h-48 sm:h-56 rounded-lg border flex flex-col items-center justify-center text-center p-4 ${
+            isDark ? 'bg-[#1a2130]/50 border-[#2e3a4f] text-slate-400' : 'bg-[#faf7f2] border-[#e6dfd1] text-slate-600'
+          }`}
+        >
+          <p className="text-xs font-bold mb-1">
+            {chartMode === 'networth'
+              ? 'Belum ada rekapan total aset lintas bulan'
+              : 'Belum ada transaksi arus kas bulan ini'}
+          </p>
+          <p className="text-[11px] opacity-75 max-w-sm mb-2.5">
+            Hubungkan link Google Sheet atau klik Sync untuk menampilkan grafik.
+          </p>
+          {onNavigate && (
+            <button
+              onClick={() => onNavigate(chartMode === 'networth' ? 'portfolio' : 'cashflow')}
+              className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition cursor-pointer ${
+                isDark
+                  ? 'bg-[#1a2130] border-[#2e3a4f] text-white'
+                  : 'bg-white border-stone-300 text-slate-800'
+              }`}
             >
-              <defs>
-                <linearGradient id="ringkasanAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={chartConfig.value.color} stopOpacity={isDark ? 0.22 : 0.15} />
-                  <stop offset="100%" stopColor={chartConfig.value.color} stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-
-              <CartesianGrid
-                strokeDasharray="4 6"
-                stroke={isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}
-                horizontal={true}
-                vertical={false}
-              />
-
-              {activeRefDate && (
-                <ReferenceLine
-                  x={activeRefDate}
-                  stroke={isDark ? 'rgba(56, 189, 248, 0.4)' : 'rgba(2, 132, 199, 0.4)'}
-                  strokeDasharray="3 3"
-                  strokeWidth={1.2}
-                />
-              )}
-
-              <XAxis
-                dataKey="date"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }}
-                tickMargin={10}
-                interval={0}
-              />
-
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                width={56}
-                tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }}
-                tickFormatter={(value) => formatCondensedRupiah(value)}
-                tickMargin={8}
-                domain={yAxisDomain}
-              />
-
-              <ChartTooltip
-                content={<CustomTooltip />}
-                cursor={{
-                  strokeDasharray: '3 3',
-                  stroke: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.2)',
-                }}
-              />
-
-              <Area
-                type="monotone"
-                dataKey="value"
-                stroke="none"
-                fill="url(#ringkasanAreaGrad)"
-                isAnimationActive={false}
-              />
-
-              {/* Secondary Component Breakdown Lines: Kas Cair & Portofolio Investasi */}
-              {chartMode === 'networth' && showComponentLines && (
-                <>
-                  <Line
-                    type="monotone"
-                    dataKey="kasCair"
-                    stroke={chartConfig.kasCair.color}
-                    strokeWidth={1.5}
-                    strokeDasharray="4 4"
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="investasi"
-                    stroke={chartConfig.investasi.color}
-                    strokeWidth={1.5}
-                    strokeDasharray="2 3"
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </>
-              )}
-
-              <Line
-                type="monotone"
-                dataKey="value"
-                stroke={chartConfig.value.color}
-                strokeWidth={2.5}
-                isAnimationActive={false}
-                dot={(props: any) => {
-                  const { cx, cy, payload } = props;
-                  if (cx === undefined || cy === undefined) return <g key={`empty-${payload?.date}`} />;
-                  const isCurr = Boolean(payload?.isCurrent);
-                  return (
-                    <circle
-                      key={`dot-${payload.date}-${payload.tabName}`}
-                      cx={cx}
-                      cy={cy}
-                      r={isCurr ? 6 : 4.5}
-                      fill={isCurr ? (isDark ? '#38bdf8' : '#0284c7') : chartConfig.value.color}
-                      stroke={isDark ? '#0f172a' : '#ffffff'}
-                      strokeWidth={isCurr ? 2.5 : 2}
-                    />
-                  );
-                }}
-                activeDot={{
-                  r: 6.5,
-                  fill: chartConfig.value.color,
-                  stroke: isDark ? '#0f172a' : '#ffffff',
-                  strokeWidth: 2,
-                }}
-              />
-            </ComposedChart>
-          </ChartContainer>
-        ) : (
-          <div
-            className={`h-56 sm:h-64 rounded-xl border flex flex-col items-center justify-center text-center p-6 ${
-              isDark ? 'bg-white/[0.02] border-white/10 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'
-            }`}
-          >
-            <p className={`text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-              {chartMode === 'networth'
-                ? 'Belum ada rekapan total aset lintas bulan yang terdeteksi'
-                : 'Belum ada transaksi pemasukan atau pengeluaran pada tab bulan ini'}
-            </p>
-            <p className="text-[11px] max-w-md mb-3">
-              {chartMode === 'networth'
-                ? 'Klik tombol Sync Sheets untuk menarik seluruh tab bulan rekapan dari Google Sheet Anda.'
-                : 'Catat transaksi pemasukan atau pengeluaran terlebih dahulu untuk melihat grafik arus kas bersih.'}
-            </p>
-            {onNavigate && (
-              <button
-                onClick={() => onNavigate(chartMode === 'networth' ? 'portfolio' : 'cashflow')}
-                className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition cursor-pointer ${
-                  isDark
-                    ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
-                    : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800'
-                }`}
-              >
-                {chartMode === 'networth' ? 'Kelola Portofolio' : 'Input Transaksi'}
-              </button>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+              {chartMode === 'networth' ? 'Kelola Portofolio' : 'Catat Mutasi'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 };
+

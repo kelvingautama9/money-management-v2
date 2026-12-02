@@ -119,13 +119,13 @@ export interface SheetSummary {
   budgets?: Partial<BudgetCategory>[];
 }
 
-export type ThemeMode = 'dark' | 'light' | 'beige' | 'midnight';
+export type ThemeMode = 'beige' | 'light' | 'dark';
 
 export interface GlassSettings {
-  blur: number; // in px (e.g. 10 - 40)
-  translucency: number; // in percent (e.g. 20 - 90)
-  darkTint: number; // in percent (e.g. 20 - 80)
-  specularIntensity: number; // in percent (e.g. 0 - 100)
+  blur: number;
+  translucency: number;
+  darkTint: number;
+  specularIntensity: number;
   tilt3d: boolean;
   activePreset: 'ios26' | 'frosted' | 'deepDark' | 'crystal';
   themeMode?: ThemeMode;

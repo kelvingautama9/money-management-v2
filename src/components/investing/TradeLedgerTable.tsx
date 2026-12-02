@@ -116,12 +116,35 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
   };
 
   const formatPrice = (trade: TradeRecord, price: number | undefined) => {
-    if (!price || price === 0) return '—';
-    if (trade.asset === 'GOLD' || trade.kurs <= 1) {
+    if (price === undefined || price === null || price === 0) return '—';
+    const assetUpper = (trade.asset || '').toUpperCase();
+    const isIdrDenominated =
+      trade.kurs <= 1 ||
+      ((assetUpper === 'GOLD' || assetUpper === 'EMAS' || assetUpper === 'ANTAM') && price >= 100000);
+    if (isIdrDenominated) {
       return formatRupiah(price);
     }
-    return `$${price.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}`;
+    return `$${price.toLocaleString('id-ID', {
+      minimumFractionDigits: price < 10 ? 2 : 1,
+      maximumFractionDigits: price < 1 ? 6 : 2
+    })}`;
   };
+
+  const tableTotals = useMemo(() => {
+    return filteredRows.reduce(
+      (acc, t) => {
+        acc.nominalIdr += t.nominalIdr || 0;
+        acc.spreadCost += t.spreadCost || 0;
+        acc.labaBersih += t.labaBersih || 0;
+        if (t.status === 'Floating') {
+          acc.nilaiAsetFloating += t.nilaiAset || 0;
+          acc.modalFloating += t.nominalIdr || 0;
+        }
+        return acc;
+      },
+      { nominalIdr: 0, spreadCost: 0, labaBersih: 0, nilaiAsetFloating: 0, modalFloating: 0 }
+    );
+  }, [filteredRows]);
 
   return (
     <div
@@ -294,7 +317,7 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
 
                     {/* Jumlah */}
                     <td className={`py-3 px-3 text-right ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                      {t.jumlah.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 3 })}
+                      {t.jumlah.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 6 })}
                     </td>
 
                     {/* Entry Date */}
@@ -349,7 +372,7 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
 
                     {/* Nilai Aset */}
                     <td className={`py-3 px-3 text-right font-bold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                      {!isRealized && t.nilaiAset > 0 ? formatRupiah(t.nilaiAset) : '—'}
+                      {t.nilaiAset > 0 ? formatRupiah(t.nilaiAset) : '—'}
                     </td>
 
                     {/* Actions */}
@@ -384,6 +407,44 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
               })
             )}
           </tbody>
+          {filteredRows.length > 0 && (
+            <tfoot
+              className={`border-t-2 font-mono text-xs font-bold ${
+                isDark ? 'border-white/15 bg-slate-950/60 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'
+              }`}
+            >
+              <tr>
+                <td colSpan={2} className="py-3.5 px-3 uppercase tracking-wider">
+                  Total Rekap ({filteredRows.length} Posisi)
+                </td>
+                <td className="py-3.5 px-3 text-right">
+                  {formatRupiah(tableTotals.nominalIdr)}
+                </td>
+                <td colSpan={7} className="py-3.5 px-3 text-right text-[11px] font-normal text-slate-400">
+                  Modal Aktif (Floating): {formatRupiah(tableTotals.modalFloating)}
+                </td>
+                <td className="py-3.5 px-3 text-right text-red-400">
+                  {formatRupiah(tableTotals.spreadCost)}
+                </td>
+                <td
+                  className={`py-3.5 px-3 text-right font-black ${
+                    tableTotals.labaBersih >= 0 ? 'text-emerald-400' : 'text-red-400'
+                  }`}
+                >
+                  {tableTotals.labaBersih >= 0
+                    ? `+${formatRupiah(tableTotals.labaBersih)}`
+                    : formatRupiah(tableTotals.labaBersih)}
+                </td>
+                <td className="py-3.5 px-3 text-center text-[10px] text-sky-400">
+                  REKONSILIASI SHEET
+                </td>
+                <td className="py-3.5 px-3 text-right text-sky-400 font-black">
+                  {formatRupiah(tableTotals.nilaiAsetFloating)}
+                </td>
+                <td className="py-3.5 px-3" />
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </div>

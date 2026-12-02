@@ -49,34 +49,28 @@ import {
   reconcileBudgetMetrics,
   findSpreadsheetByName,
   listUserSpreadsheets,
-  batchFetchAllMonthTabs
+  batchFetchAllMonthTabs,
+  savePersistedSheetLink,
+  getPersistedSheetLink
 } from './lib/sheetsApi';
 import { triggerHaptic } from './lib/haptics';
 
 // Components
 import { LoginPage } from './components/LoginPage';
-import { SyncStatusHeaderBadge } from './components/SyncStatusHeaderBadge';
-import { NavigationTabBar, ActivePage } from './components/NavigationTabBar';
+import { ActivePage } from './components/NavigationTabBar';
 import { LiquidSidebar } from './components/LiquidSidebar';
 import { LiquidHeader } from './components/LiquidHeader';
-import { GoogleSheetMonthTabBar } from './components/GoogleSheetMonthTabBar';
 import { CashflowInputPage } from './components/CashflowInputPage';
 import { AccountsPage } from './components/AccountsPage';
 import { ExecutiveSummary } from './components/ExecutiveSummary';
 import { BudgetingTracker } from './components/BudgetingTracker';
 import { EmergencyFundCard } from './components/EmergencyFundCard';
 import { InvestmentPortfolio } from './components/InvestmentPortfolio';
-import { AccountBalancesCard } from './components/AccountBalancesCard';
-import { TransactionManager } from './components/TransactionManager';
 import { GlassSettingsModal } from './components/GlassSettingsModal';
 import { ApiKeyModal } from './components/ApiKeyModal';
 import { UnifiedMonthlyReportModal } from './components/UnifiedMonthlyReportModal';
-import { AutomatedReportModal } from './components/AutomatedReportModal';
-import { FinancialReportPreviewModal } from './components/FinancialReportPreviewModal';
-import { InvestmentAuditReportPreviewModal } from './components/InvestmentAuditReportPreviewModal';
 import { SmartAnalysisModal } from './components/SmartAnalysisModal';
 import { GlassMenuPopup } from './components/GlassMenuPopup';
-import { GlassButton } from './components/GlassButton';
 import { ProjectSyncManagerModal } from './components/ProjectSyncManagerModal';
 import { RetirementInvestmentCalculator } from './components/RetirementInvestmentCalculator';
 import { InvestingJournalPage } from './components/investing/InvestingJournalPage';
@@ -93,41 +87,27 @@ import {
 import {
   DEFAULT_MONTH_SHEETS,
   INITIAL_TRANSACTIONS_BY_MONTH,
-  INITIAL_TRANSACTIONS_AGUSTUS,
   INITIAL_SUMMARY_BY_MONTH
 } from './data/initialData';
-import {
-  buildDeterministicMetricsPayload
-} from './lib/geminiFinancialService';
 
 // Icons
 import {
-  Sliders,
-  FileText,
-  Sparkles,
   ShieldCheck,
-  PlusCircle,
-  ArrowRight,
-  TrendingUp,
-  Layers,
-  PieChart,
-  RefreshCw,
-  Menu,
   LogOut
 } from 'lucide-react';
 
 export default function App() {
-  // --- Glass UI State ---
+  // --- 3-Theme High-Contrast UI State ---
   const [glassSettings, setGlassSettings] = useState<GlassSettings>(() => {
     try {
       const savedTheme = localStorage.getItem('kelvin_financial_theme_mode') as ThemeMode | null;
-      if (savedTheme && ['dark', 'light', 'beige', 'midnight'].includes(savedTheme)) {
+      if (savedTheme && ['beige', 'light', 'dark'].includes(savedTheme)) {
         return { ...DEFAULT_GLASS_SETTINGS, themeMode: savedTheme };
       }
     } catch (e) {}
     return DEFAULT_GLASS_SETTINGS;
   });
-  const isDark = glassSettings.themeMode === 'dark' || glassSettings.themeMode === 'midnight';
+  const isDark = glassSettings.themeMode === 'dark';
   const [isGlassModalOpen, setIsGlassModalOpen] = useState(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
@@ -156,20 +136,39 @@ export default function App() {
     });
   }, []);
 
-  // --- Auth & Google Sheets State ---
-  const [user, setUser] = useState<User | PersistedUser | null>(() => getPersistedUser());
+  // --- Auth & Google Sheets State (Supports Direct Link Mode without Google Login) ---
+  const [user, setUser] = useState<User | PersistedUser | null>(() => {
+    const persisted = getPersistedUser();
+    if (persisted) return persisted;
+    const savedLink = getPersistedSheetLink();
+    if (savedLink.id && !savedLink.id.startsWith('1x_SheetsID')) {
+      const directUser: PersistedUser = {
+        uid: 'direct-link-user',
+        email: 'Direct Google Sheet Link',
+        displayName: 'Google Sheet Link',
+        photoURL: null,
+        isDevMode: false
+      };
+      savePersistedUser(directUser);
+      return directUser;
+    }
+    return null;
+  });
   const [spreadsheetId, setSpreadsheetId] = useState<string>(() => {
-    return localStorage.getItem('kelvin_financial_sheet_id') || '1x_SheetsID_KelvinGautama';
+    const savedLink = getPersistedSheetLink();
+    return savedLink.id || localStorage.getItem('kelvin_financial_sheet_id') || '1x_SheetsID_KelvinGautama';
   });
   const [sheetName, setSheetName] = useState<string>(() => {
     return localStorage.getItem('kelvin_financial_sheet_name') || 'SEPTEMBER';
   });
   const [spreadsheetTitle, setSpreadsheetTitle] = useState<string>(() => {
-    return localStorage.getItem('kelvin_financial_spreadsheet_title') || 'INVESTMENT';
+    const savedLink = getPersistedSheetLink();
+    return savedLink.title || localStorage.getItem('kelvin_financial_spreadsheet_title') || 'INVESTMENT';
   });
   const [availableSheets, setAvailableSheets] = useState<string[]>(() => {
     const persisted = getPersistedUser();
-    if (!persisted || persisted.isDevMode) {
+    const savedLink = getPersistedSheetLink();
+    if ((!persisted || persisted.isDevMode) && !savedLink.id) {
       return [localStorage.getItem('kelvin_financial_sheet_name') || 'SEPTEMBER'];
     }
     try {
@@ -183,14 +182,26 @@ export default function App() {
   });
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(() => {
-    return getPersistedUser() ? new Date() : null;
+    return getPersistedUser() || getPersistedSheetLink().id ? new Date() : null;
   });
+  const [lastAutoSyncTime, setLastAutoSyncTime] = useState<string>(() =>
+    new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  );
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  const markSyncedNow = useCallback(() => {
+    const now = new Date();
+    setLastSynced(now);
+    setLastAutoSyncTime(
+      now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    );
+  }, []);
 
   // --- Data State (Zero / Empty when not logged in or in Dev Mode) ---
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
     const persisted = getPersistedUser();
-    if (!persisted || persisted.isDevMode) return [];
+    const savedLink = getPersistedSheetLink();
+    if ((!persisted || persisted.isDevMode) && !savedLink.id) return [];
     const active = localStorage.getItem('kelvin_financial_sheet_name') || 'SEPTEMBER';
     try {
       const cached = localStorage.getItem(`kelvin_financial_txs_${active}`);
@@ -207,7 +218,8 @@ export default function App() {
   });
   const [assets, setAssets] = useState<InvestmentAsset[]>(() => {
     const persisted = getPersistedUser();
-    if (!persisted || persisted.isDevMode) return [];
+    const savedLink = getPersistedSheetLink();
+    if ((!persisted || persisted.isDevMode) && !savedLink.id) return [];
     try {
       const saved = localStorage.getItem('kelvin_financial_custom_assets');
       if (saved) {
@@ -219,13 +231,15 @@ export default function App() {
   });
   const [history, setHistory] = useState<InvestmentHistory[]>(() => {
     const persisted = getPersistedUser();
-    if (!persisted || persisted.isDevMode) return [];
+    const savedLink = getPersistedSheetLink();
+    if ((!persisted || persisted.isDevMode) && !savedLink.id) return [];
     return INITIAL_INVESTMENT_HISTORY;
   });
 
   const [customBudgets, setCustomBudgets] = useState<BudgetCategory[]>(() => {
     const persisted = getPersistedUser();
-    if (!persisted || persisted.isDevMode) {
+    const savedLink = getPersistedSheetLink();
+    if ((!persisted || persisted.isDevMode) && !savedLink.id) {
       return INITIAL_BUDGETS.map((b) => ({
         ...b,
         saldoAwal: 0,
@@ -291,7 +305,8 @@ export default function App() {
   // Precalculated summary values from Google Sheets (columns H..N) or monthly defaults
   const [sheetSummaries, setSheetSummaries] = useState<Record<string, SheetSummary>>(() => {
     const persisted = getPersistedUser();
-    if (!persisted || persisted.isDevMode) return {};
+    const savedLink = getPersistedSheetLink();
+    if ((!persisted || persisted.isDevMode) && !savedLink.id) return {};
     try {
       const saved = localStorage.getItem('kelvin_financial_sheet_summaries');
       if (saved) {
@@ -325,7 +340,7 @@ export default function App() {
     );
   }, [sheetSummaries, sheetName, isZeroState]);
 
-  // Initialize Firebase Auth listener
+  // Initialize Firebase Auth listener (Preserving Direct Link sessions)
   useEffect(() => {
     const unsubscribe = initAuth(
       (authenticatedUser, token) => {
@@ -336,7 +351,8 @@ export default function App() {
       },
       () => {
         const persisted = getPersistedUser();
-        if (!persisted) {
+        const savedLink = getPersistedSheetLink();
+        if (!persisted && !savedLink.id) {
           setUser(null);
           setCachedAccessToken(null);
         }
@@ -345,28 +361,26 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Auto-detect real sheet tabs from connected Google Spreadsheet directly
+  // Auto-detect real sheet tabs from connected Google Spreadsheet directly (works with or without OAuth token)
   const handleRefreshSpreadsheetTabs = useCallback(async (customSpreadsheetId?: string) => {
     const token = await getAccessToken();
     const cleanId = extractSpreadsheetId(customSpreadsheetId || spreadsheetId);
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID')) {
+    if (cleanId && !cleanId.startsWith('1x_SheetsID')) {
       try {
         setIsSyncing(true);
         const titles = await getSpreadsheetSheetTitles(cleanId, token);
         if (titles && titles.length > 0) {
-          // Exactly use titles as named on the Google Sheet without forcing uppercase!
-          // Remove non-existent tabs, only show real sheets from the project!
           setAvailableSheets(titles);
           try {
             localStorage.setItem('kelvin_financial_available_sheets', JSON.stringify(titles));
           } catch (e) {}
 
-           // If current sheetName isn't in titles, switch to closest match or the first existing tab
            const exactMatch = titles.find((t) => t === sheetName);
            let activeTabToLoad = sheetName;
            if (!exactMatch) {
              const caseMatch = titles.find((t) => t.toLowerCase() === sheetName.toLowerCase());
-             const target = caseMatch || titles[0];
+             const nonInvMatch = titles.find((t) => !t.toUpperCase().includes('INVEST'));
+             const target = caseMatch || nonInvMatch || titles[0];
              if (target) {
                activeTabToLoad = target;
                setSheetName(target);
@@ -382,10 +396,6 @@ export default function App() {
            if (invMatch) {
              setHasInvestingTab(true);
              setInvestingTabTitle(invMatch);
-           } else {
-             setHasInvestingTab(false);
-             setInvestingTrades([]);
-             setInvestingActiveSummaries([]);
            }
 
            // Batch fetch all detected month tabs so the Line Chart and multi-month summaries have real data for every tab
@@ -414,11 +424,9 @@ export default function App() {
              const currentTabParsed = batchData[activeTabToLoad];
              if (currentTabParsed && currentTabParsed.transactions.length > 0) {
                setTransactions(currentTabParsed.transactions);
-               setLastSynced(new Date());
+               markSyncedNow();
              }
            }
-
-           setSyncNotice(`Tab Google Sheet terdeteksi (${titles.length} tab): ${titles.join(', ')}`);
         }
       } catch (e: any) {
         console.warn('Tab sheets discovery error:', e);
@@ -426,34 +434,32 @@ export default function App() {
         setIsSyncing(false);
       }
     }
-  }, [spreadsheetId, sheetName]);
+  }, [spreadsheetId, sheetName, markSyncedNow]);
 
   useEffect(() => {
-    if (user) {
+    if (user && !isDevMode) {
       handleRefreshSpreadsheetTabs();
     }
-  }, [user, handleRefreshSpreadsheetTabs]);
+  }, [user, isDevMode, handleRefreshSpreadsheetTabs]);
 
-  // Update CSS variables & theme classes whenever glassSettings changes
+  // Update CSS variables & theme classes whenever glassSettings changes (Strictly 3 Themes: beige, light, dark)
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--glass-blur', `${glassSettings.blur}px`);
-    root.style.setProperty('--glass-opacity', `${glassSettings.translucency / 100}`);
-    root.style.setProperty('--glass-dark-tint', `${glassSettings.darkTint / 100}`);
-    root.style.setProperty('--glass-specular', `${glassSettings.specularIntensity / 100}`);
+    const rawTheme = glassSettings.themeMode || 'beige';
+    const theme: ThemeMode = ['beige', 'light', 'dark'].includes(rawTheme)
+      ? rawTheme
+      : 'beige';
+    const dark = theme === 'dark';
 
-    const theme = glassSettings.themeMode || 'dark';
-    const isDark = theme === 'dark' || theme === 'midnight';
-
-    root.classList.remove('theme-dark', 'theme-light', 'theme-beige', 'theme-midnight', 'dark');
+    root.classList.remove('theme-dark', 'theme-light', 'theme-beige', 'dark');
     root.classList.add(`theme-${theme}`);
-    if (isDark) {
+    if (dark) {
       root.classList.add('dark');
     }
 
-    document.body.classList.remove('theme-dark', 'theme-light', 'theme-beige', 'theme-midnight', 'dark');
+    document.body.classList.remove('theme-dark', 'theme-light', 'theme-beige', 'dark');
     document.body.classList.add(`theme-${theme}`);
-    if (isDark) {
+    if (dark) {
       document.body.classList.add('dark');
     }
     try {
@@ -462,15 +468,15 @@ export default function App() {
   }, [glassSettings]);
 
   const handleToggleTheme = () => {
-    const themeOrder: ThemeMode[] = ['dark', 'light', 'beige', 'midnight'];
-    const current = glassSettings.themeMode || 'dark';
+    const themeOrder: ThemeMode[] = ['beige', 'light', 'dark'];
+    const current = glassSettings.themeMode || 'beige';
     const nextIdx = (themeOrder.indexOf(current) + 1) % themeOrder.length;
     const nextTheme = themeOrder[nextIdx];
-    setGlassSettings(prev => ({ ...prev, themeMode: nextTheme }));
+    setGlassSettings((prev) => ({ ...prev, themeMode: nextTheme }));
   };
 
   const handleSelectTheme = (mode: ThemeMode) => {
-    setGlassSettings(prev => ({ ...prev, themeMode: mode }));
+    setGlassSettings((prev) => ({ ...prev, themeMode: mode }));
   };
 
   // --- Financial Computations Engine (Guaranteed 0 / - when logged out or in Dev Mode) ---
@@ -874,10 +880,12 @@ export default function App() {
     newSheetName: string,
     detectedSheets?: string[]
   ) => {
-    setSpreadsheetId(newSpreadsheetId);
+    const cleanId = extractSpreadsheetId(newSpreadsheetId) || newSpreadsheetId;
+    setSpreadsheetId(cleanId);
     setSheetName(newSheetName);
+    savePersistedSheetLink(cleanId, spreadsheetTitle || 'INVESTMENT');
     try {
-      localStorage.setItem('kelvin_financial_sheet_id', newSpreadsheetId);
+      localStorage.setItem('kelvin_financial_sheet_id', cleanId);
       localStorage.setItem('kelvin_financial_sheet_name', newSheetName);
     } catch (e) {
       console.warn('Failed to save spreadsheet config to localStorage:', e);
@@ -890,7 +898,20 @@ export default function App() {
       } catch (e) {}
     }
 
-    setSyncNotice(`Project aktif dialihkan ke ID: ${newSpreadsheetId.slice(0, 8)}... (${newSheetName})`);
+    // Ensure direct-link user session is active without requiring Google Login
+    if ((!user || (user as any)?.isDevMode) && cleanId && !cleanId.startsWith('1x_SheetsID')) {
+      const directUser: PersistedUser = {
+        uid: 'direct-link-user',
+        email: 'Direct Google Sheet Link',
+        displayName: 'Google Sheet Link',
+        photoURL: null,
+        isDevMode: false
+      };
+      savePersistedUser(directUser);
+      setUser(directUser);
+    }
+
+    setSyncNotice(`Project aktif dialihkan ke ID: ${cleanId.slice(0, 8)}... (${newSheetName})`);
   };
 
   // Helper to load offline/cached data for a given month
@@ -928,7 +949,7 @@ export default function App() {
     }
   };
 
-  // --- Switch Month Sheet (mimicking Google Sheets tab switching) ---
+  // --- Switch Month Sheet (mimicking Google Sheets tab switching, supports Direct Link & OAuth) ---
   const handleSelectMonth = async (targetMonth: string) => {
     const cleanTarget = targetMonth.trim();
     if (!cleanTarget) return;
@@ -941,10 +962,9 @@ export default function App() {
     const token = await getAccessToken();
     const cleanId = extractSpreadsheetId(spreadsheetId);
 
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID')) {
+    if (cleanId && !cleanId.startsWith('1x_SheetsID')) {
       try {
         setIsSyncing(true);
-        setSyncNotice(`Menghubungkan ke tab sheet "${cleanTarget}" dari Google Sheets...`);
         // Fetch A1:N100 to capture both transaction records and summary metrics
         const safeRange = formatSheetRange(cleanTarget, 'A1:N100');
         const rows = await fetchSheetValues(cleanId, safeRange, token);
@@ -953,8 +973,7 @@ export default function App() {
 
           if (parsedRows.length > 0) {
             setTransactions(parsedRows);
-            setLastSynced(new Date());
-            setSyncNotice(`Berhasil memuat ${parsedRows.length} baris rekapan bulan ${cleanTarget} dari Google Sheets.`);
+            markSyncedNow();
             try {
               localStorage.setItem(`kelvin_financial_txs_${cleanTarget}`, JSON.stringify(parsedRows));
             } catch (e) {}
@@ -988,7 +1007,6 @@ export default function App() {
                   const cleanSheetName = sheetBud.nama.trim();
                   const cleanLower = cleanSheetName.toLowerCase();
 
-                  // Find match by keyword or by index
                   const matchIdx = updatedBudgets.findIndex((b) => {
                     const bLower = b.nama.toLowerCase();
                     if (bLower === cleanLower) return true;
@@ -1090,44 +1108,24 @@ export default function App() {
           }
         }
 
-        // When rows are empty or not formatted yet
-        setSyncNotice(`Tab sheet "${cleanTarget}" berhasil dibuka (belum ada transaksi). Siap untuk diisi.`);
         loadFallbackMonthData(cleanTarget);
       } catch (err: any) {
         console.warn(`Catatan tab sheet ${cleanTarget}:`, err);
-        setSyncNotice(`Tab "${cleanTarget}" dibuka secara lokal. Pastikan nama tab persis sama di Google Sheets.`);
         loadFallbackMonthData(cleanTarget);
       } finally {
         setIsSyncing(false);
       }
     } else {
       loadFallbackMonthData(cleanTarget);
-      setSyncNotice(`Beralih ke rekapan bulan ${cleanTarget}. Data tersimpan otomatis dan siap disinkronkan.`);
     }
   };
 
-  const handleAddNewSheet = async (newSheetName: string) => {
-    const clean = newSheetName.trim();
-    if (!clean) return;
-
-    if (!availableSheets.includes(clean)) {
-      const updated = [clean, ...availableSheets];
-      setAvailableSheets(updated);
-      try {
-        localStorage.setItem('kelvin_financial_available_sheets', JSON.stringify(updated));
-      } catch (e) {}
-    }
-
-    handleSelectMonth(clean);
-  };
-
-  // --- JURNAL INVESTING (TAB INVESTING) HANDLERS ---
+  // --- JURNAL INVESTING (TAB INVESTING) HANDLERS (Supports Direct Link & OAuth) ---
   const handleRefreshInvestingTrades = useCallback(async (customSpreadsheetId?: string, silent: boolean = false) => {
     const targetId = customSpreadsheetId || spreadsheetId;
     const cleanId = extractSpreadsheetId(targetId);
     if (!cleanId || cleanId.startsWith('1x_SheetsID')) return;
     const token = await getAccessToken();
-    if (!token) return;
 
     try {
       if (!silent) setIsInvestingSyncing(true);
@@ -1143,6 +1141,7 @@ export default function App() {
       }
       setInvestingTrades(trades);
       setInvestingActiveSummaries(activeSummaries || []);
+      markSyncedNow();
       try {
         localStorage.setItem('kelvin_financial_investing_trades', JSON.stringify(trades));
       } catch (e) {}
@@ -1155,10 +1154,6 @@ export default function App() {
           localStorage.setItem('kelvin_financial_custom_assets', JSON.stringify(mappedAssets));
         } catch (e) {}
       }
-
-      if (!silent) {
-        setSyncNotice(`Jurnal & Portofolio Aset berhasil disinkronkan (${trades.length} trade, ${activeSummaries.length} aset dari tab ${tabTitle})`);
-      }
     } catch (err: any) {
       setHasInvestingTab(false);
       setInvestingTrades([]);
@@ -1167,9 +1162,9 @@ export default function App() {
     } finally {
       if (!silent) setIsInvestingSyncing(false);
     }
-  }, [spreadsheetId, investingTabTitle]);
+  }, [spreadsheetId, investingTabTitle, markSyncedNow]);
 
-  // Direct connect to a specific spreadsheet ID or URL
+  // Direct connect to a specific spreadsheet ID or URL (Persists in localStorage & cookies, no Google Login required)
   const handleConnectDirectSpreadsheet = useCallback(async (idOrUrl: string, title: string = 'INVESTMENT') => {
     const cleanId = extractSpreadsheetId(idOrUrl);
     if (!cleanId) {
@@ -1178,16 +1173,25 @@ export default function App() {
     }
     setSpreadsheetId(cleanId);
     setSpreadsheetTitle(title);
-    try {
-      localStorage.setItem('kelvin_financial_sheet_id', cleanId);
-      localStorage.setItem('kelvin_financial_spreadsheet_title', title);
-    } catch (e) {}
+    savePersistedSheetLink(cleanId, title);
+
+    // Ensure session user is active so user immediately enters the connected dashboard without Google login
+    if (!user || (user as any)?.isDevMode) {
+      const directUser: PersistedUser = {
+        uid: 'direct-link-user',
+        email: 'Direct Google Sheet Link',
+        displayName: 'Google Sheet Link',
+        photoURL: null,
+        isDevMode: false
+      };
+      savePersistedUser(directUser);
+      setUser(directUser);
+    }
 
     triggerHaptic('success');
-    setSyncNotice(`Menghubungkan ke project Google Sheet "${title}"...`);
     await handleRefreshSpreadsheetTabs(cleanId);
     await handleRefreshInvestingTrades(cleanId, false);
-  }, [handleRefreshSpreadsheetTabs, handleRefreshInvestingTrades]);
+  }, [user, handleRefreshSpreadsheetTabs, handleRefreshInvestingTrades]);
 
   // Auto-discover "INVESTMENT" spreadsheet from Google Drive
   const handleAutoDiscoverInvestmentSpreadsheet = useCallback(async (): Promise<boolean> => {
@@ -1197,13 +1201,10 @@ export default function App() {
       setIsInvestingSyncing(true);
       const files = await listUserSpreadsheets(token);
       if (files && files.length > 0) {
-        // Priority 1: Exact match "INVESTMENT"
         let matched = files.find((f) => f.name.toUpperCase().trim() === 'INVESTMENT');
-        // Priority 2: Contains "INVESTMENT"
         if (!matched) {
           matched = files.find((f) => f.name.toUpperCase().includes('INVESTMENT'));
         }
-        // Priority 3: Contains "INVEST"
         if (!matched) {
           matched = files.find((f) => f.name.toUpperCase().includes('INVEST'));
         }
@@ -1211,14 +1212,10 @@ export default function App() {
         if (matched) {
           setSpreadsheetId(matched.id);
           setSpreadsheetTitle(matched.name);
-          try {
-            localStorage.setItem('kelvin_financial_sheet_id', matched.id);
-            localStorage.setItem('kelvin_financial_spreadsheet_title', matched.name);
-          } catch (e) {}
+          savePersistedSheetLink(matched.id, matched.name);
 
           await handleRefreshSpreadsheetTabs(matched.id);
           await handleRefreshInvestingTrades(matched.id, false);
-          setSyncNotice(`Project "${matched.name}" dari Google Drive berhasil terhubung real-time.`);
           return true;
         }
       }
@@ -1247,7 +1244,6 @@ export default function App() {
           trade.rowIndex = res.rowIndex;
         }
         triggerHaptic('success');
-        // Refresh to ensure real-time consistency with Google Sheets
         await handleRefreshInvestingTrades(cleanId, true);
       } catch (e: any) {
         console.error('Failed to append trade to sheet:', e);
@@ -1270,7 +1266,6 @@ export default function App() {
       try {
         await updateInvestingTrade(cleanId, investingTabTitle, trade.rowIndex, trade, token);
         triggerHaptic('success');
-        // Refresh to ensure real-time consistency with Google Sheets
         await handleRefreshInvestingTrades(cleanId, true);
       } catch (e: any) {
         console.error('Failed to update trade in sheet:', e);
@@ -1293,7 +1288,6 @@ export default function App() {
       try {
         await deleteInvestingTrade(cleanId, investingTabTitle, trade.rowIndex, investingSheetId, token);
         triggerHaptic('warning');
-        // Refresh to ensure real-time consistency with Google Sheets
         await handleRefreshInvestingTrades(cleanId, true);
       } catch (e: any) {
         console.error('Failed to delete trade in sheet:', e);
@@ -1315,7 +1309,6 @@ export default function App() {
       for (const t of investingTrades) {
         await appendInvestingTrade(cleanId, tabInfo.title, t, token);
       }
-      setSyncNotice(`Tab ${tabInfo.title} berhasil dibuat di Google Sheet dengan format lengkap.`);
       await handleRefreshInvestingTrades(cleanId, false);
     } catch (e: any) {
       console.error('Failed to create investing tab:', e);
@@ -1332,26 +1325,65 @@ export default function App() {
     }
   }, [user, isDevMode, spreadsheetId, handleAutoDiscoverInvestmentSpreadsheet]);
 
-  // REAL-TIME AUTO-SYNC: Poll every 10 seconds and on window focus when on the investing or portfolio page
+  // GLOBAL 30-SECOND AUTO-REFRESH LOOP: Refreshes connected Google Sheet link every 30s and on window focus
   useEffect(() => {
-    if (activePage !== 'investing' && activePage !== 'portfolio') return;
     const cleanId = extractSpreadsheetId(spreadsheetId);
     if (!cleanId || cleanId.startsWith('1x_SheetsID') || !user || isDevMode) return;
 
-    // Initial load
-    handleRefreshInvestingTrades(cleanId, false);
+    // Initial load of investing trades
+    handleRefreshInvestingTrades(cleanId, true);
 
-    // 10s Live Polling
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        handleRefreshInvestingTrades(cleanId, true);
+    const runSilentBackgroundRefresh = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      try {
+        const token = await getAccessToken();
+        // 1. Refresh Investing Journal Tab silently
+        await handleRefreshInvestingTrades(cleanId, true);
+
+        // 2. Refresh Active Monthly Sheet silently
+        if (sheetName && !sheetName.toUpperCase().includes('INVEST')) {
+          const safeRange = formatSheetRange(sheetName, 'A1:N100');
+          const rows = await fetchSheetValues(cleanId, safeRange, token);
+          if (rows && rows.length > 0) {
+            const { transactions: parsedRows, summary } = parseSheetGridData(rows, sheetName);
+            if (parsedRows.length > 0) {
+              setTransactions(parsedRows);
+              try {
+                localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(parsedRows));
+              } catch (e) {}
+            }
+            if (
+              summary.totalAset ||
+              summary.totalInvestment ||
+              (summary.accountBalances && Object.keys(summary.accountBalances).length > 0) ||
+              (summary.budgets && summary.budgets.length > 0)
+            ) {
+              setSheetSummaries((prev) => {
+                const updated = {
+                  ...prev,
+                  [sheetName]: summary,
+                  [sheetName.toUpperCase()]: summary,
+                  [sheetName.toLowerCase()]: summary
+                };
+                try {
+                  localStorage.setItem('kelvin_financial_sheet_summaries', JSON.stringify(updated));
+                } catch (e) {}
+                return updated;
+              });
+            }
+          }
+        }
+        markSyncedNow();
+      } catch (e) {
+        // Silent background refresh ignore transient network errors
       }
-    }, 10000);
+    };
+
+    // 30-second interval as requested
+    const interval = setInterval(runSilentBackgroundRefresh, 30000);
 
     const onFocus = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        handleRefreshInvestingTrades(cleanId, true);
-      }
+      runSilentBackgroundRefresh();
     };
 
     window.addEventListener('focus', onFocus);
@@ -1362,40 +1394,32 @@ export default function App() {
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [activePage, spreadsheetId, user, isDevMode, handleRefreshInvestingTrades]);
+  }, [spreadsheetId, sheetName, user, isDevMode, handleRefreshInvestingTrades, markSyncedNow]);
 
-  // --- Synchronize Active Month from Google Sheets ---
+  // --- Synchronize Active Month from Google Sheets (Supports Direct Link & OAuth) ---
   const handleSyncFromSheets = async (overrideId?: string, overrideSheet?: string) => {
     const activeSpreadsheetId = overrideId || spreadsheetId;
     const activeSheetName = overrideSheet || sheetName;
     const cleanId = extractSpreadsheetId(activeSpreadsheetId);
     if (!cleanId || cleanId.startsWith('1x_SheetsID')) {
-      alert('Masukkan link atau ID Google Spreadsheet terlebih dahulu.');
+      setIsProjectManagerOpen(true);
       return;
     }
 
     const token = await getAccessToken();
-    if (!token) {
-      alert('Silakan klik "Sign in with Google" untuk mengizinkan akses ke Google Sheets.');
-      return;
-    }
 
     try {
       setIsSyncing(true);
-      setSyncNotice(`Menarik data live dari tab sheet ${activeSheetName}...`);
 
       // 1. Fetch remote tab sheet titles to eliminate stale tabs and show all real ones!
       try {
         const remoteTitles = await getSpreadsheetSheetTitles(cleanId, token);
         if (remoteTitles && remoteTitles.length > 0) {
-          // CRITICAL: Strictly replace availableSheets with actual tabs from the spreadsheet
-          // This eliminates tabs that do not exist in the connected project and displays all real ones
           setAvailableSheets(remoteTitles);
           try {
             localStorage.setItem('kelvin_financial_available_sheets', JSON.stringify(remoteTitles));
           } catch (e) {}
 
-           // If currently selected sheet is not in remote titles, switch to closest match or first tab
            if (!remoteTitles.includes(activeSheetName)) {
              const caseMatch = remoteTitles.find(
                (t) => t.toLowerCase() === activeSheetName.toLowerCase()
@@ -1446,7 +1470,7 @@ export default function App() {
 
         if (parsedRows.length > 0) {
           setTransactions(parsedRows);
-          setLastSynced(new Date());
+          markSyncedNow();
           try {
             localStorage.setItem(`kelvin_financial_txs_${activeSheetName}`, JSON.stringify(parsedRows));
           } catch (e) {}
@@ -1576,20 +1600,12 @@ export default function App() {
           }
         }
 
-        if (parsedRows.length > 0) {
-          setSyncNotice(`Berhasil menarik ${parsedRows.length} baris transaksi dari sheet ${activeSheetName}!`);
-        } else {
-          setSyncNotice(`Sheet ${activeSheetName} berhasil terhubung.`);
-        }
-
         // Also refresh tab INVESTING to ensure real-time consistency across the whole project
-        handleRefreshInvestingTrades().catch((e) => console.warn('Sync tab investing error:', e));
-      } else {
-        setSyncNotice(`Lembar Google Sheet tab ${activeSheetName} belum memiliki data.`);
+        handleRefreshInvestingTrades(cleanId, true).catch((e) => console.warn('Sync tab investing error:', e));
+        markSyncedNow();
       }
     } catch (err: any) {
       console.error('Sync error:', err);
-      alert(`Gagal sinkronisasi Google Sheets tab ${activeSheetName}: ${err?.message || 'Periksa ID dan izin akses'}`);
     } finally {
       setIsSyncing(false);
     }
@@ -1986,15 +2002,29 @@ export default function App() {
     return counts;
   }, [transactions, sheetName, availableSheets]);
 
+  // Compute unmapped expense transactions for sidebar reconciliation check
+  const unmappedTxCount = useMemo(() => {
+    if (isZeroState) return 0;
+    const standardCats = ['makan', 'jajan', 'transport', 'bensin', 'listrik', 'entertainment', 'dating', 'belanja', 'tagihan', 'investasi', 'salary', 'transfer', 'saldo'];
+    const budgetNames = budgets.map((b) => b.nama.toLowerCase());
+    return transactions.filter((t) => {
+      if (t.tipe !== 'Expense') return false;
+      const cat = (t.kategori || '').toLowerCase();
+      const matchedBudget = budgetNames.some((bn) => cat.includes(bn) || bn.includes(cat));
+      const matchedStandard = standardCats.some((sc) => cat.includes(sc));
+      return !matchedBudget && !matchedStandard;
+    }).length;
+  }, [transactions, budgets, isZeroState]);
+
   return (
     <AnimatePresence mode="wait">
       {!user ? (
         <motion.div
           key="auth-login-gate"
-          initial={{ opacity: 0, scale: 0.95 }}
+          initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 1.05, filter: 'blur(10px)' }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
           className="w-full min-h-screen"
         >
           <LoginPage
@@ -2005,6 +2035,10 @@ export default function App() {
             spreadsheetId={spreadsheetId}
             sheetName={sheetName}
             onUpdateSpreadsheetConfig={(id, name) => handleSaveProjectConfig(id, name)}
+            onConnectDirectLink={async (id, name) => {
+              handleSaveProjectConfig(id, name || sheetName);
+              await handleConnectDirectSpreadsheet(id, 'INVESTMENT');
+            }}
             settings={glassSettings}
             onSelectTheme={handleSelectTheme}
             onSuccessfulAuthTransition={() => {
@@ -2020,30 +2054,24 @@ export default function App() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
-          className={`min-h-screen relative selection:bg-blue-500/30 selection:text-white transition-colors duration-300 ${
+          transition={{ duration: 0.2 }}
+          className={`min-h-screen relative selection:bg-blue-500/30 selection:text-white transition-colors duration-200 ${
             glassSettings.themeMode === 'light'
-              ? 'bg-[#f8fafc] text-slate-900'
-              : glassSettings.themeMode === 'beige'
-              ? 'bg-[#f5f2eb] text-[#29231c]'
-              : glassSettings.themeMode === 'midnight'
-              ? 'bg-[#000000] text-slate-100'
-              : 'bg-[#060713] text-slate-100'
+              ? 'bg-[#f8fafc] text-[#0f172a]'
+              : glassSettings.themeMode === 'dark'
+              ? 'bg-[#090d16] text-[#f8fafc]'
+              : 'bg-[#f4efe6] text-[#1c1917]'
           }`}
         >
-          {/* Atmospheric 3D Liquid Glass Ambient Orbs */}
-          <div className="ambient-glow-1 top-[-100px] left-[-150px]" />
-          <div className="ambient-glow-2 top-[35%] right-[-120px]" />
-          <div className="ambient-glow-3 bottom-[-100px] left-[20%]" />
-
-          {/* Main Container - Stationary Sidebar on Desktop with Independent Content Scrolling */}
-          <div className="relative z-20 w-full max-w-[1520px] mx-auto px-2 sm:px-4 lg:px-6 py-3 sm:py-4 lg:h-screen lg:overflow-hidden flex gap-4 lg:gap-6 min-w-0">
-            {/* Desktop Liquid Glass Sidebar & Mobile Slide-Over Drawer */}
+          {/* Full-Bleed Docked Workbench Layout (Full-height docked left sidebar + slim docked top header) */}
+          <div className="relative z-20 w-full min-h-screen flex min-w-0">
+            {/* Docked Left Multi-Page Sidebar */}
             <LiquidSidebar
               activePage={activePage}
               onSelectPage={setActivePage}
               settings={glassSettings}
               txCount={transactions.length}
+              unmappedCount={unmappedTxCount}
               onOpenReport={() => setIsReportModalOpen(true)}
               onOpenSmartAnalysis={() => setIsSmartAnalysisOpen(true)}
               onOpenCalculator={() => setActivePage('calculator')}
@@ -2051,6 +2079,7 @@ export default function App() {
               onOpenSettings={() => setIsGlassModalOpen(true)}
               onOpenMenuPopup={() => setIsMenuPopupOpen(true)}
               onToggleTheme={handleToggleTheme}
+              onSelectTheme={handleSelectTheme}
               user={user}
               currentSheetName={sheetName}
               availableSheets={availableSheets}
@@ -2063,41 +2092,19 @@ export default function App() {
               onCloseMobile={() => setIsMobileSidebarOpen(false)}
             />
 
-            {/* Main Content Dashboard - Scrolls smoothly without moving the sidebar */}
-            <div className="flex-1 min-w-0 flex flex-col space-y-4 sm:space-y-6 lg:h-full lg:overflow-y-auto lg:pr-1 no-scrollbar overscroll-contain pb-8 sm:pb-12">
-              {/* Dev Mode Banner with Exit Option */}
-              {(user as any)?.isDevMode && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="w-full p-3 sm:px-4 sm:py-3 rounded-2xl bg-slate-800/90 border border-slate-700 backdrop-blur-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-slate-200 shadow-lg"
-                >
-                  <div className="flex items-center gap-3 text-xs">
-                    <span className="px-2.5 py-1 rounded-full bg-slate-700 text-white font-extrabold text-[10px] tracking-widest uppercase border border-slate-600 shrink-0">
-                      DEV MODE (0000)
-                    </span>
-                    <span className="text-slate-300">
-                      Mode pratinjau aktif: Semua angka keuangan diset <strong>Rp 0</strong>. Untuk menghubungkan data Google Sheet riil Anda, silakan keluar dari Dev Mode dan login via Google.
-                    </span>
-                  </div>
-                  <button
-                    onClick={handleGoogleLogout}
-                    className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition active:scale-95 shrink-0 flex items-center gap-1.5 cursor-pointer border border-slate-700"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Keluar Dev Mode & Login Google</span>
-                  </button>
-                </motion.div>
-              )}
-
-              {/* Liquid Top Header */}
+            {/* Right Column: Slim Docked Header + Scrollable Main Financial Workbench */}
+            <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+              {/* Slim Docked Top Header */}
               <LiquidHeader
                 activePage={activePage}
+                onSelectPage={setActivePage}
                 onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+                onToggleDesktopSidebar={handleToggleSidebarCollapse}
                 onOpenMenuPopup={() => setIsMenuPopupOpen(true)}
                 onOpenProjectManager={() => setIsProjectManagerOpen(true)}
                 onOpenCalculator={() => setActivePage('calculator')}
                 onNavigateToCashflow={() => setActivePage('cashflow')}
+                onOpenReport={() => setIsReportModalOpen(true)}
                 settings={glassSettings}
                 onToggleTheme={handleToggleTheme}
                 currentSheetName={sheetName}
@@ -2107,156 +2114,123 @@ export default function App() {
                 isSyncing={isSyncing}
                 onSyncNow={handleSyncFromSheets}
                 txCountsByMonth={txCountsByMonth}
+                lastAutoSyncTime={lastAutoSyncTime}
               />
 
-              {/* Sync Status Banner (3D Liquid Glass with crisp white text in dark mode) */}
-              {syncNotice && (
-                <div
-                  className="p-3 sm:px-4.5 rounded-2xl flex items-center justify-between gap-3 text-xs shadow-lg animate-in fade-in duration-200 relative overflow-hidden"
-                  style={{
-                    background: isDark
-                      ? 'rgba(15, 23, 42, 0.75)'
-                      : 'rgba(255, 255, 255, 0.85)',
-                    backdropFilter: 'blur(24px) saturate(190%)',
-                    WebkitBackdropFilter: 'blur(24px) saturate(190%)',
-                    border: isDark
-                      ? '1px solid rgba(255, 255, 255, 0.16)'
-                      : '1px solid rgba(226, 232, 240, 0.9)',
-                    boxShadow: isDark
-                      ? '0 12px 32px -8px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.25)'
-                      : '0 8px 24px -6px rgba(15, 23, 42, 0.06), inset 0 1.5px 1px rgba(255, 255, 255, 0.95)'
-                  }}
-                >
-                  {/* Specular top rim highlight */}
-                  <div
-                    className="absolute top-0 inset-x-4 h-[1px] pointer-events-none"
-                    style={{
-                      background: isDark
-                        ? 'linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.4) 50%, transparent 100%)'
-                        : 'linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.9) 50%, transparent 100%)'
-                    }}
-                  />
-                  <div className="flex items-center gap-2.5 font-medium min-w-0">
-                    <ShieldCheck className={`w-4 h-4 shrink-0 ${isDark ? 'text-sky-400' : 'text-emerald-700'}`} />
-                    <span
-                      className={`truncate font-bold ${
-                        isDark ? '!text-white text-white' : 'text-emerald-900'
-                      }`}
-                      style={{ color: isDark ? '#ffffff' : '#064e3b' }}
-                    >
-                      {syncNotice}
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setSyncNotice(null)}
-                    className={`text-xs font-bold px-3 py-1 rounded-xl transition shrink-0 cursor-pointer active:scale-95 border ${
-                      isDark
-                        ? 'bg-white/10 hover:bg-white/20 text-white !text-white border-white/15'
-                        : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200'
-                    }`}
-                    style={{ color: isDark ? '#ffffff' : '#064e3b' }}
-                  >
-                    Tutup
-                  </button>
-                </div>
-              )}
-
-              {/* 1 Compact Button Pilihan Bulan Google Sheet (Only on monthly budgeting pages) */}
-              {activePage !== 'investing' && activePage !== 'calculator' && (
-                <div className="animate-in fade-in duration-200">
-                  <GoogleSheetMonthTabBar
-                    currentSheet={sheetName}
-                    onSelectSheet={handleSelectMonth}
-                    availableSheets={availableSheets}
-                    onAddNewSheet={handleAddNewSheet}
-                    onRefreshTabs={handleRefreshSpreadsheetTabs}
-                    isGoogleConnected={Boolean(user)}
-                    user={user}
-                    isSyncing={isSyncing}
-                    onSyncCurrentSheet={handleSyncFromSheets}
-                    settings={glassSettings}
-                    txCountsByMonth={txCountsByMonth}
-                  />
-                </div>
-              )}
-
-              {/* Smooth Animated Page Transitions Container */}
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activePage}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className="w-full"
-                >
-                  {/* PAGE 1: SUMMARY (Clean, focused executive cockpit) */}
-                  {activePage === 'summary' && (
-                    <div className="space-y-6">
-                      <ExecutiveSummary
-                        totalAset={totalAset}
-                        cashStandbyDanaDarurat={cashStandbyDanaDarurat}
-                        totalInvestment={totalInvestment}
-                        totalPemasukan={totalPemasukan}
-                        totalPengeluaran={totalPengeluaran}
-                        sisaSaldoIncome={sisaSaldoIncome}
-                        settings={glassSettings}
-                        budgets={budgets}
-                        accounts={accounts}
-                        transactions={activeTransactions}
-                        assets={activeAssets}
-                        history={activeHistory}
-                        emergencyFund={emergencyFund}
-                        onNavigate={setActivePage}
-                        onSyncGoogleSheets={handleSyncFromSheets}
-                        onOpenProjectManager={() => setIsProjectManagerOpen(true)}
-                        onOpenCalculator={() => setActivePage('calculator')}
-                        isSyncing={isSyncing}
-                        currentMonthSheet={sheetName}
-                        availableSheets={availableSheets}
-                        onSelectMonthSheet={handleSelectMonth}
-                        sheetSummaries={isZeroState ? {} : sheetSummaries}
-                      />
+              {/* Main Content Area */}
+              <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+                {/* Dev Mode Banner with Exit Option */}
+                {(user as any)?.isDevMode && (
+                  <div className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-slate-200">
+                    <div className="flex items-center gap-2.5 text-xs">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-800 text-white font-bold text-[10px] uppercase border border-slate-700 shrink-0">
+                        DEV MODE (0000)
+                      </span>
+                      <span className="text-slate-300">
+                        Mode pratinjau aktif (Rp 0). Tempel link Google Sheet Anda di menu <strong>Link Sheet</strong> atau keluar untuk menghubungkan data riil.
+                      </span>
                     </div>
+                    <button
+                      onClick={handleGoogleLogout}
+                      className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-[11px] transition shrink-0 flex items-center gap-1.5 cursor-pointer border border-slate-700"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Keluar Dev Mode</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Compact Sync Status Notice */}
+                {syncNotice && (
+                  <div
+                    className={`px-3.5 py-2 rounded-lg border flex items-center justify-between gap-3 text-xs ${
+                      isDark
+                        ? 'bg-[#111827] border-[#1e293b] text-[#f8fafc]'
+                        : glassSettings.themeMode === 'beige'
+                        ? 'bg-[#faf7f2] border-[#d6d0c4] text-[#1c1917]'
+                        : 'bg-white border-[#cbd5e1] text-[#0f172a]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-medium min-w-0">
+                      <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`} />
+                      <span className="truncate font-semibold">{syncNotice}</span>
+                    </div>
+                    <button
+                      onClick={() => setSyncNotice(null)}
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md transition shrink-0 cursor-pointer border ${
+                        isDark
+                          ? 'bg-[#1e293b] text-[#cbd5e1] border-[#334155]'
+                          : 'bg-black/5 text-current border-black/10'
+                      }`}
+                    >
+                      Tutup
+                    </button>
+                  </div>
+                )}
+
+                {/* Page Content Container */}
+                <div className="w-full">
+                  {/* PAGE 1: SUMMARY (Executive Wealth Health Strip + 2-Column Workbench) */}
+                  {activePage === 'summary' && (
+                    <ExecutiveSummary
+                      totalAset={totalAset}
+                      cashStandbyDanaDarurat={cashStandbyDanaDarurat}
+                      totalInvestment={totalInvestment}
+                      totalPemasukan={totalPemasukan}
+                      totalPengeluaran={totalPengeluaran}
+                      sisaSaldoIncome={sisaSaldoIncome}
+                      settings={glassSettings}
+                      budgets={budgets}
+                      accounts={accounts}
+                      transactions={activeTransactions}
+                      assets={activeAssets}
+                      history={activeHistory}
+                      emergencyFund={emergencyFund}
+                      onNavigate={setActivePage}
+                      onSyncGoogleSheets={handleSyncFromSheets}
+                      onOpenProjectManager={() => setIsProjectManagerOpen(true)}
+                      onOpenCalculator={() => setActivePage('calculator')}
+                      isSyncing={isSyncing}
+                      currentMonthSheet={sheetName}
+                      availableSheets={availableSheets}
+                      onSelectMonthSheet={handleSelectMonth}
+                      sheetSummaries={isZeroState ? {} : sheetSummaries}
+                    />
                   )}
 
                   {/* PAGE 2: INPUT CASHFLOW / MUTASI */}
                   {activePage === 'cashflow' && (
-                    <div>
-                      <CashflowInputPage
-                        settings={glassSettings}
-                        onAddTransaction={handleAddTransaction}
-                        transactions={activeTransactions}
-                        onEditTransaction={handleEditTransaction}
-                        onDeleteTransaction={handleDeleteTransaction}
-                        onSyncGoogleSheet={handleSyncFromSheets}
-                        isSyncing={isSyncing}
-                        isGoogleConnected={Boolean(user)}
-                        currentSheetName={sheetName}
-                        onSelectMonth={handleSelectMonth}
-                        availableSheets={availableSheets}
-                      />
-                    </div>
+                    <CashflowInputPage
+                      settings={glassSettings}
+                      onAddTransaction={handleAddTransaction}
+                      transactions={activeTransactions}
+                      onEditTransaction={handleEditTransaction}
+                      onDeleteTransaction={handleDeleteTransaction}
+                      onSyncGoogleSheet={handleSyncFromSheets}
+                      isSyncing={isSyncing}
+                      isGoogleConnected={Boolean(user)}
+                      currentSheetName={sheetName}
+                      onSelectMonth={handleSelectMonth}
+                      availableSheets={availableSheets}
+                    />
                   )}
 
                   {/* PAGE 3: BUDGETING ENVELOPES */}
                   {activePage === 'budgeting' && (
-                    <div className="space-y-6">
-                      <BudgetingTracker
-                        budgets={budgets}
-                        settings={glassSettings}
-                        currentSheetName={sheetName}
-                        onAddBudget={handleAddBudget}
-                        onEditBudget={handleEditBudget}
-                        onDeleteBudget={handleDeleteBudget}
-                        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-                      />
-                    </div>
+                    <BudgetingTracker
+                      budgets={budgets}
+                      settings={glassSettings}
+                      currentSheetName={sheetName}
+                      onAddBudget={handleAddBudget}
+                      onEditBudget={handleEditBudget}
+                      onDeleteBudget={handleDeleteBudget}
+                      onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+                    />
                   )}
 
                   {/* PAGE 4: PORTOFOLIO & INVESTASI */}
                   {activePage === 'portfolio' && (
-                    <div className="space-y-6">
+                    <div className="space-y-5">
                       <InvestmentPortfolio
                         assets={activeAssets}
                         history={activeHistory}
@@ -2293,68 +2267,64 @@ export default function App() {
 
                   {/* PAGE 5: SALDO BY REKENING */}
                   {activePage === 'accounts' && (
-                    <div>
-                      <AccountsPage
-                        accounts={accounts}
-                        settings={glassSettings}
-                        onTransfer={handleInternalTransfer}
-                        transactions={activeTransactions}
-                        totalNetWorth={totalAset}
-                        totalInvestment={totalInvestment}
-                        onAddAccount={handleAddAccount}
-                        onEditAccount={handleEditAccount}
-                        onDeleteAccount={handleDeleteAccount}
-                      />
-                    </div>
+                    <AccountsPage
+                      accounts={accounts}
+                      settings={glassSettings}
+                      onTransfer={handleInternalTransfer}
+                      transactions={activeTransactions}
+                      totalNetWorth={totalAset}
+                      totalInvestment={totalInvestment}
+                      onAddAccount={handleAddAccount}
+                      onEditAccount={handleEditAccount}
+                      onDeleteAccount={handleDeleteAccount}
+                    />
                   )}
 
                   {/* UTILITY: KALKULATOR INVESTASI & TARGET DANA PENSIUN */}
                   {activePage === 'calculator' && (
-                    <div>
-                      <RetirementInvestmentCalculator
-                        settings={glassSettings}
-                        currentInvestment={totalInvestment}
-                        currentNetWorth={totalAset}
-                        onBack={() => setActivePage('portfolio')}
-                      />
-                    </div>
+                    <RetirementInvestmentCalculator
+                      settings={glassSettings}
+                      currentInvestment={totalInvestment}
+                      currentNetWorth={totalAset}
+                      currentMonthlyExpense={totalPengeluaran}
+                      currentMonthlySavings={Math.max(0, sisaSaldoIncome)}
+                      onBack={() => setActivePage('portfolio')}
+                    />
                   )}
 
                   {/* PAGE 6: JURNAL TRADING & INVESTASI (TAB INVESTING) */}
                   {activePage === 'investing' && (
-                    <div>
-                      <InvestingJournalPage
-                        trades={investingTrades}
-                        activeSummaries={investingActiveSummaries}
-                        isDark={isDark}
-                        sheetConnected={Boolean(user && !isDevMode && spreadsheetId && !spreadsheetId.startsWith('1x_SheetsID') && hasInvestingTab)}
-                        spreadsheetTitle={spreadsheetTitle || 'INVESTMENT'}
-                        tabTitle={investingTabTitle}
-                        isSyncing={isInvestingSyncing}
-                        onRefreshFromSheet={() => handleRefreshInvestingTrades(undefined, false)}
-                        onAddTrade={handleAddInvestingTrade}
-                        onEditTrade={handleEditInvestingTrade}
-                        onDeleteTrade={handleDeleteInvestingTrade}
-                        onCreateInvestingTab={handleCreateInvestingTab}
-                        onOpenProjectManager={() => setIsProjectManagerOpen(true)}
-                        currentSpreadsheetId={spreadsheetId}
-                        onConnectSpreadsheet={handleConnectDirectSpreadsheet}
-                        onAutoDiscoverProject={handleAutoDiscoverInvestmentSpreadsheet}
-                        settings={glassSettings}
-                      />
-                    </div>
+                    <InvestingJournalPage
+                      trades={investingTrades}
+                      activeSummaries={investingActiveSummaries}
+                      isDark={isDark}
+                      sheetConnected={Boolean(user && !isDevMode && spreadsheetId && !spreadsheetId.startsWith('1x_SheetsID') && hasInvestingTab)}
+                      spreadsheetTitle={spreadsheetTitle || 'INVESTMENT'}
+                      tabTitle={investingTabTitle}
+                      isSyncing={isInvestingSyncing}
+                      onRefreshFromSheet={() => handleRefreshInvestingTrades(undefined, false)}
+                      onAddTrade={handleAddInvestingTrade}
+                      onEditTrade={handleEditInvestingTrade}
+                      onDeleteTrade={handleDeleteInvestingTrade}
+                      onCreateInvestingTab={handleCreateInvestingTab}
+                      onOpenProjectManager={() => setIsProjectManagerOpen(true)}
+                      currentSpreadsheetId={spreadsheetId}
+                      onConnectSpreadsheet={handleConnectDirectSpreadsheet}
+                      onAutoDiscoverProject={handleAutoDiscoverInvestmentSpreadsheet}
+                      settings={glassSettings}
+                    />
                   )}
-                </motion.div>
-              </AnimatePresence>
+                </div>
 
-              {/* Footer */}
-              <footer className="pt-6 pb-6 border-t border-slate-200/70 dark:border-white/10 text-center text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <p>© 2026 Kelvin Gautama • Liquid Glass OS</p>
-                <p className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Real-time Google Workspace Sheets Synchronized
-                </p>
-              </footer>
+                {/* Compact Footer */}
+                <footer className="pt-4 pb-4 border-t border-black/10 dark:border-white/10 text-center text-[11px] opacity-70 flex flex-col sm:flex-row items-center justify-between gap-2">
+                  <p>© 2026 Kelvin Gautama • Financial Workbench</p>
+                  <p className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    Google Sheets Connected • Auto-Refresh 30s ({lastAutoSyncTime})
+                  </p>
+                </footer>
+              </main>
             </div>
           </div>
 

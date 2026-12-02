@@ -22,18 +22,139 @@ export function getStandardAssetColor(name: string, index: number = 0): string {
 export function extractSpreadsheetId(input: string): string {
   if (!input) return '';
   const trimmed = input.trim();
-  // Match standard /d/{id} pattern in any Google Docs URL
   const match = trimmed.match(/\/d\/([a-zA-Z0-9-_]+)/);
   if (match && match[1]) {
     return match[1];
   }
-  // Strip any URL protocol, domain, parameters or hashes if present
   const cleaned = trimmed
     .replace(/^https?:\/\/[^/]+\//, '')
     .split('?')[0]
     .split('#')[0]
     .split('/')[0];
   return cleaned || trimmed;
+}
+
+/**
+ * Saves the connected Google Sheet ID & title to both localStorage and browser cookies (1 year expiry)
+ * so the link stays permanently attached across reloads and sessions without requiring Google Login.
+ */
+export function savePersistedSheetLink(idOrUrl: string, title: string = 'INVESTMENT'): string {
+  const cleanId = extractSpreadsheetId(idOrUrl);
+  if (!cleanId) return '';
+  try {
+    localStorage.setItem('kelvin_financial_sheet_id', cleanId);
+    localStorage.setItem('kelvin_financial_spreadsheet_title', title);
+  } catch (e) {}
+  try {
+    if (typeof document !== 'undefined') {
+      const maxAge = 60 * 60 * 24 * 365; // 1 year
+      document.cookie = `kelvin_sheet_id=${encodeURIComponent(cleanId)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+      document.cookie = `kelvin_sheet_title=${encodeURIComponent(title)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+    }
+  } catch (e) {}
+  return cleanId;
+}
+
+/**
+ * Reads the persisted Google Sheet ID & title from localStorage or browser cookies.
+ */
+export function getPersistedSheetLink(): { id: string; title: string } {
+  let id = '';
+  let title = 'INVESTMENT';
+  try {
+    id = localStorage.getItem('kelvin_financial_sheet_id') || '';
+    title = localStorage.getItem('kelvin_financial_spreadsheet_title') || 'INVESTMENT';
+  } catch (e) {}
+
+  if ((!id || id.startsWith('1x_SheetsID')) && typeof document !== 'undefined') {
+    try {
+      const cookies = document.cookie.split(';').map((c) => c.trim());
+      for (const c of cookies) {
+        if (c.startsWith('kelvin_sheet_id=')) {
+          const val = decodeURIComponent(c.substring('kelvin_sheet_id='.length));
+          if (val && !val.startsWith('1x_SheetsID')) id = val;
+        } else if (c.startsWith('kelvin_sheet_title=')) {
+          const val = decodeURIComponent(c.substring('kelvin_sheet_title='.length));
+          if (val) title = val;
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (id.startsWith('1x_SheetsID')) {
+    id = '';
+  }
+  return { id, title };
+}
+
+/**
+ * Fetches sheet grid data directly via Google Visualization API (gviz/tq) without requiring OAuth login.
+ * Works for any Google Sheet shared via link ("Anyone with the link can view/edit").
+ */
+export async function fetchPublicSheetGridGviz(
+  spreadsheetId: string,
+  sheetName?: string,
+  range: string = 'A1:Z200'
+): Promise<{ rawGrid: any[][]; formattedGrid: string[][]; unformatted: any[][]; formatted: string[][] }> {
+  const cleanId = extractSpreadsheetId(spreadsheetId);
+  if (!cleanId) return { rawGrid: [], formattedGrid: [], unformatted: [], formatted: [] };
+
+  const cleanSheet = (sheetName || '').replace(/^'|'$/g, '').replace(/''/g, "'");
+  const sheetQuery = cleanSheet ? `&sheet=${encodeURIComponent(cleanSheet)}` : '';
+  const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(
+    cleanId
+  )}/gviz/tq?tqx=out:json${sheetQuery}&range=${encodeURIComponent(
+    range
+  )}&headers=0`;
+
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Gagal mengakses link Google Sheet (HTTP ${res.status})`);
+  }
+  const text = await res.text();
+  const startIdx = text.indexOf('{');
+  const endIdx = text.lastIndexOf('}');
+  if (startIdx === -1 || endIdx === -1) {
+    throw new Error('Respons Google Sheet tidak valid atau akses link belum dibuka.');
+  }
+
+  const json = JSON.parse(text.substring(startIdx, endIdx + 1));
+  if (json.status === 'error') {
+    throw new Error(json.errors?.[0]?.detailed_message || 'Tab tidak ditemukan di Google Sheet');
+  }
+
+  const table = json.table;
+  if (!table || !Array.isArray(table.rows)) {
+    return { rawGrid: [], formattedGrid: [], unformatted: [], formatted: [] };
+  }
+
+  const rawGrid: any[][] = [];
+  const formattedGrid: string[][] = [];
+
+  for (const r of table.rows) {
+    const cells = r?.c || [];
+    const rawRow: any[] = [];
+    const fmtRow: string[] = [];
+    for (const cell of cells) {
+      if (!cell || (cell.v === null && cell.f === undefined)) {
+        rawRow.push('');
+        fmtRow.push('');
+      } else {
+        rawRow.push(cell.v !== null && cell.v !== undefined ? cell.v : cell.f || '');
+        fmtRow.push(
+          cell.f !== undefined && cell.f !== null
+            ? String(cell.f)
+            : cell.v !== null && cell.v !== undefined
+            ? String(cell.v)
+            : ''
+        );
+      }
+    }
+    rawGrid.push(rawRow);
+    formattedGrid.push(fmtRow);
+  }
+
+  return { rawGrid, formattedGrid, unformatted: rawGrid, formatted: formattedGrid };
 }
 
 /**
@@ -518,7 +639,7 @@ export function parseSheetGridData(
         cellTextLower.includes('cash standby') ||
         cellTextLower.includes('kas cair')
       ) {
-        let nextVal = row[c + 1] ?? row[c + 2] ?? row[c + 3];
+        let nextVal: any = row[c + 1] ?? row[c + 2] ?? row[c + 3];
         if ((nextVal === undefined || nextVal === '') && rows[rowIndex + 1]) {
           nextVal = rows[rowIndex + 1][c] ?? rows[rowIndex + 1][c + 1];
         }
@@ -536,7 +657,7 @@ export function parseSheetGridData(
         cellTextLower.includes('portofolio investasi') ||
         cellTextLower.includes('total portofolio')
       ) {
-        let nextVal = row[c + 1] ?? row[c + 2] ?? row[c + 3];
+        let nextVal: any = row[c + 1] ?? row[c + 2] ?? row[c + 3];
         if ((nextVal === undefined || nextVal === '') && rows[rowIndex + 1]) {
           nextVal = rows[rowIndex + 1][c] ?? rows[rowIndex + 1][c + 1];
         }
@@ -701,16 +822,15 @@ export function parseSheetGridData(
 
 /**
  * Batch fetches multiple month tabs in a single Google Sheets API call (`values:batchGet`)
- * using `valueRenderOption=UNFORMATTED_VALUE` so formula cells return exact raw numbers
- * with zero locale/formatting ambiguity.
+ * using `valueRenderOption=UNFORMATTED_VALUE`, or via public GViz fallback when connected via direct link without OAuth.
  */
 export async function batchFetchAllMonthTabs(
   spreadsheetId: string,
   tabTitles: string[],
-  accessToken: string
+  accessToken?: string | null
 ): Promise<Record<string, { transactions: Transaction[]; summary: SheetSummary }>> {
   const result: Record<string, { transactions: Transaction[]; summary: SheetSummary }> = {};
-  if (!spreadsheetId || !accessToken || !Array.isArray(tabTitles) || tabTitles.length === 0) {
+  if (!spreadsheetId || !Array.isArray(tabTitles) || tabTitles.length === 0) {
     return result;
   }
 
@@ -722,32 +842,47 @@ export async function batchFetchAllMonthTabs(
 
   if (monthTabs.length === 0) return result;
 
-  try {
-    const queryParams = monthTabs
-      .map((tab) => `ranges=${encodeURIComponent(formatSheetRange(tab, 'A1:N100'))}`)
-      .join('&');
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&${queryParams}`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
+  if (accessToken) {
+    try {
+      const queryParams = monthTabs
+        .map((tab) => `ranges=${encodeURIComponent(formatSheetRange(tab, 'A1:N100'))}`)
+        .join('&');
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&${queryParams}`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
 
-    if (!res.ok) {
-      return result;
+      if (res.ok) {
+        const data = await res.json();
+        const valueRanges: Array<{ range?: string; values?: any[][] }> = data.valueRanges || [];
+
+        valueRanges.forEach((vr, idx) => {
+          const tabName = monthTabs[idx];
+          if (!tabName) return;
+          const rows = (vr.values || []) as string[][];
+          const parsed = parseSheetGridData(rows, tabName);
+          result[tabName] = parsed;
+        });
+        return result;
+      }
+    } catch (err) {
+      console.warn('batchFetchAllMonthTabs OAuth error, falling back to public link:', err);
     }
-
-    const data = await res.json();
-    const valueRanges: Array<{ range?: string; values?: any[][] }> = data.valueRanges || [];
-
-    valueRanges.forEach((vr, idx) => {
-      const tabName = monthTabs[idx];
-      if (!tabName) return;
-      const rows = (vr.values || []) as string[][];
-      const parsed = parseSheetGridData(rows, tabName);
-      result[tabName] = parsed;
-    });
-  } catch (err) {
-    console.warn('batchFetchAllMonthTabs error:', err);
   }
+
+  // Public link fallback (no Google login required)
+  await Promise.all(
+    monthTabs.map(async (tabName) => {
+      try {
+        const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, tabName, 'A1:N100');
+        if (rawGrid && rawGrid.length > 0) {
+          result[tabName] = parseSheetGridData(rawGrid as string[][], tabName);
+        }
+      } catch (e) {
+        // Ignore missing month tabs when probing via public link
+      }
+    })
+  );
 
   return result;
 }
@@ -767,22 +902,37 @@ export async function getSpreadsheetDetails(spreadsheetId: string, accessToken: 
 }
 
 /**
- * Reads range values from Google Sheets using `UNFORMATTED_VALUE` for exact numeric precision.
+ * Reads range values from Google Sheets using `UNFORMATTED_VALUE` or via public GViz link fallback.
  */
-export async function fetchSheetValues(spreadsheetId: string, range: string, accessToken: string): Promise<string[][]> {
-  const encodedRange = encodeURIComponent(range);
-  const res = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodedRange}?valueRenderOption=UNFORMATTED_VALUE`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` }
+export async function fetchSheetValues(
+  spreadsheetId: string,
+  range: string,
+  accessToken?: string | null
+): Promise<string[][]> {
+  if (accessToken) {
+    const encodedRange = encodeURIComponent(range);
+    const res = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodedRange}?valueRenderOption=UNFORMATTED_VALUE`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      return data.values || [];
     }
-  );
-  if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || `Gagal mengambil data dari Google Sheets (HTTP ${res.status})`);
   }
-  const data = await res.json();
-  return data.values || [];
+
+  // Direct link fallback without Google login
+  let sheetName = 'SEPTEMBER';
+  let cellRange = 'A1:N100';
+  if (range.includes('!')) {
+    const parts = range.split('!');
+    sheetName = parts[0].replace(/^'|'$/g, '').replace(/''/g, "'");
+    cellRange = parts[1] || 'A1:N100';
+  }
+  const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, sheetName, cellRange);
+  return (rawGrid as string[][]) || [];
 }
 
 /**
@@ -1107,24 +1257,42 @@ export async function findSpreadsheetByName(
 }
 
 /**
- * Retrieves all sheet/tab titles from a Google Spreadsheet.
+ * Retrieves all sheet/tab titles from a Google Spreadsheet (supports both OAuth token and direct public link).
  */
 export async function getSpreadsheetSheetTitles(
   spreadsheetId: string,
-  accessToken: string
+  accessToken?: string | null
 ): Promise<string[]> {
-  try {
-    const details = await getSpreadsheetDetails(spreadsheetId, accessToken);
-    if (details && details.sheets && Array.isArray(details.sheets)) {
-      return details.sheets
-        .map((s: any) => s.properties?.title)
-        .filter((title: any) => typeof title === 'string' && title.trim().length > 0);
+  if (accessToken) {
+    try {
+      const details = await getSpreadsheetDetails(spreadsheetId, accessToken);
+      if (details && details.sheets && Array.isArray(details.sheets)) {
+        const list = details.sheets
+          .map((s: any) => s.properties?.title)
+          .filter((title: any) => typeof title === 'string' && title.trim().length > 0);
+        if (list.length > 0) return list;
+      }
+    } catch (err) {
+      console.warn('OAuth getSpreadsheetSheetTitles fallback to public link probing:', err);
     }
-    return [];
-  } catch (err) {
-    console.warn('Failed to get sheet titles from spreadsheet details:', err);
-    return [];
   }
+
+  // Fallback for direct link without Google login: return standard months + INVESTMENT
+  return [
+    'JANUARI',
+    'FEBRUARI',
+    'MARET',
+    'APRIL',
+    'MEI',
+    'JUNI',
+    'JULI',
+    'AGUSTUS',
+    'SEPTEMBER',
+    'OKTOBER',
+    'NOVEMBER',
+    'DESEMBER',
+    'INVESTMENT'
+  ];
 }
 
 /**

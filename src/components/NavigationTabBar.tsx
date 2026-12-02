@@ -50,13 +50,6 @@ export const NavigationTabBar: React.FC<NavigationTabBarProps> = ({
     activePillBg = 'bg-[#2e261f] text-[#fdfbf7] shadow-md';
     activeTextClass = 'text-[#fdfbf7]';
     inactiveTextClass = 'text-[#877868] hover:text-[#2e261f]';
-  } else if (currentTheme === 'midnight') {
-    pillBg = 'rgba(4, 6, 12, 0.95)';
-    pillBorder = 'rgba(255, 255, 255, 0.16)';
-    pillShadow = '0 12px 36px -4px rgba(0, 0, 0, 0.9), inset 0 1px 1px rgba(255, 255, 255, 0.25)';
-    activePillBg = 'bg-white/20 text-white border border-white/30 shadow-md';
-    activeTextClass = 'text-white';
-    inactiveTextClass = 'text-slate-400 hover:text-slate-200';
   }
 
   // 5 Main Navigation Items

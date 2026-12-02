@@ -1,7 +1,14 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { GlassContainer } from './GlassContainer';
-import { InteractiveGlossyCard } from './InteractiveGlossyCard';
-import { GlassSettings, BudgetCategory, AccountBalance, Transaction, InvestmentAsset, InvestmentHistory, EmergencyFund, ActivePage } from '../types';
+import React, { useState, useMemo } from 'react';
+import {
+  GlassSettings,
+  BudgetCategory,
+  AccountBalance,
+  Transaction,
+  InvestmentAsset,
+  InvestmentHistory,
+  EmergencyFund,
+  ActivePage
+} from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
 import { UnifiedMonthlyReportModal } from './UnifiedMonthlyReportModal';
@@ -13,24 +20,24 @@ import {
   Eye,
   EyeOff,
   PlusCircle,
-  ArrowLeftRight,
   PieChart,
-  RefreshCw,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Building2,
-  Sparkles,
   Zap,
   Coffee,
   Heart,
   Car,
   TrendingUp,
   LineChart,
-  FileSpreadsheet,
   Calculator,
-  FileText,
   FileDown,
-  Printer
+  ShieldCheck,
+  Flame,
+  Scale,
+  Landmark
 } from 'lucide-react';
 
 interface ExecutiveSummaryProps {
@@ -73,67 +80,74 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
   history = [],
   emergencyFund,
   onNavigate,
-  onSyncGoogleSheets,
-  onOpenProjectManager,
   onOpenCalculator,
-  isSyncing = false,
   currentMonthSheet = 'SEPTEMBER',
   availableSheets = [],
-  onSelectMonthSheet,
   sheetSummaries = {}
 }) => {
   const [hideBalance, setHideBalance] = useState(false);
   const [isReportPreviewOpen, setIsReportPreviewOpen] = useState(false);
-  const isDark = settings.themeMode !== 'light' && settings.themeMode !== 'beige';
-  const isLight = !isDark;
-  const [centerWalletIndex, setCenterWalletIndex] = useState(0);
-  const walletScrollRef = useRef<HTMLDivElement>(null);
+  const [showLineChart, setShowLineChart] = useState(true);
+  const [openAccordion, setOpenAccordion] = useState<'accounts' | 'assets' | 'recent' | null>('accounts');
 
-  // Dynamic center detection for cascade magnification effect
-  const updateCenterWallet = useCallback(() => {
-    if (!walletScrollRef.current) return;
-    const container = walletScrollRef.current;
-    const containerCenter = container.scrollLeft + container.clientWidth / 2;
-    const children = Array.from(container.children) as HTMLElement[];
-    let closestIndex = 0;
-    let minDistance = Infinity;
+  const theme = settings.themeMode || 'beige';
+  const isDark = theme === 'dark';
 
-    children.forEach((child, index) => {
-      const childCenter = child.offsetLeft + child.offsetWidth / 2;
-      const distance = Math.abs(containerCenter - childCenter);
-      if (distance < minDistance) {
-        minDistance = distance;
-        closestIndex = index;
-      }
-    });
+  const cardSurface =
+    theme === 'dark'
+      ? 'bg-[#131822] border-[#263042] text-[#f8fafc]'
+      : theme === 'light'
+      ? 'bg-white border-[#cbd5e1] text-[#0f172a]'
+      : 'bg-white border-[#dfd7c6] text-[#1c1917]';
 
-    setCenterWalletIndex(closestIndex);
-  }, []);
+  const subSurface =
+    theme === 'dark'
+      ? 'bg-[#1a2130] border-[#2e3a4f]'
+      : theme === 'light'
+      ? 'bg-[#f8fafc] border-[#e2e8f0]'
+      : 'bg-[#faf7f2] border-[#e6dfd1]';
 
-  useEffect(() => {
-    const container = walletScrollRef.current;
-    if (!container) return;
-    updateCenterWallet();
-    container.addEventListener('scroll', updateCenterWallet, { passive: true });
-    window.addEventListener('resize', updateCenterWallet);
-    return () => {
-      container.removeEventListener('scroll', updateCenterWallet);
-      window.removeEventListener('resize', updateCenterWallet);
+  const spendRatio = totalPemasukan > 0 ? Number(((totalPengeluaran / totalPemasukan) * 100).toFixed(1)) : 0;
+  const saveRatio = totalPemasukan > 0 ? Number(((sisaSaldoIncome / totalPemasukan) * 100).toFixed(1)) : 0;
+
+  // --- 4 GOLDEN WEALTH MANAGEMENT RATIOS ---
+  const wealthRatios = useMemo(() => {
+    // 1. Emergency Runway (Months of Survival = Liquid Cash & Emergency Fund / Monthly Expense)
+    const monthlyBurn = totalPengeluaran > 0 ? totalPengeluaran : 3500000;
+    const runwayMonths = cashStandbyDanaDarurat > 0 ? Number((cashStandbyDanaDarurat / monthlyBurn).toFixed(1)) : 0;
+    const runwayStatus =
+      runwayMonths >= 6 ? 'Optimal (≥6 Bln)' : runwayMonths >= 3 ? 'Aman (3-6 Bln)' : 'Perlu Top-Up (<3 Bln)';
+
+    // 2. Savings & Deployment Rate (Free Cashflow % of Income)
+    const savingsRate = saveRatio;
+    const savingsStatus =
+      savingsRate >= 30 ? 'Sangat Sehat (≥30%)' : savingsRate >= 15 ? 'Stabil (15-29%)' : 'Ketat (<15%)';
+
+    // 3. Daily Burn & Budget Pace
+    const today = new Date().getDate() || 15;
+    const dailyBurn = totalPengeluaran > 0 ? Math.round(totalPengeluaran / Math.max(1, today)) : 0;
+    const totalBudgetCapacity = budgets.reduce((s, b) => s + (b.totalSaldo || b.budgeting || 0), 0);
+    const totalBudgetSpent = budgets.reduce((s, b) => s + (b.actualSpend || 0), 0);
+    const budgetUsedPct =
+      totalBudgetCapacity > 0
+        ? Number(((totalBudgetSpent / totalBudgetCapacity) * 100).toFixed(1))
+        : spendRatio;
+
+    // 4. Productive Asset Split (Invested % vs Liquid %)
+    const investedPct = totalAset > 0 ? Number(((totalInvestment / totalAset) * 100).toFixed(1)) : 0;
+    const liquidPct = totalAset > 0 ? Number((100 - investedPct).toFixed(1)) : 0;
+
+    return {
+      runwayMonths,
+      runwayStatus,
+      savingsRate,
+      savingsStatus,
+      dailyBurn,
+      budgetUsedPct,
+      investedPct,
+      liquidPct
     };
-  }, [updateCenterWallet, accounts.length]);
-
-  const scrollToWallet = (index: number) => {
-    if (!walletScrollRef.current) return;
-    const container = walletScrollRef.current;
-    const child = container.children[index] as HTMLElement;
-    if (child) {
-      triggerHaptic('selection');
-      child.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-    }
-  };
-
-  const spendRatio = totalPemasukan > 0 ? ((totalPengeluaran / totalPemasukan) * 100).toFixed(1) : '0';
-  const saveRatio = totalPemasukan > 0 ? ((sisaSaldoIncome / totalPemasukan) * 100).toFixed(1) : '0';
+  }, [cashStandbyDanaDarurat, totalPengeluaran, saveRatio, spendRatio, budgets, totalAset, totalInvestment]);
 
   // Dynamic MoM growth calculation across all detected Google Sheet month tabs
   const momGrowth = useMemo(() => {
@@ -191,609 +205,610 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
     return null;
   }, [availableSheets, sheetSummaries, currentMonthSheet, totalAset]);
 
-  // Format balance with privacy mask
   const displayMoney = (amount: number) => {
     if (hideBalance) return '••••••••';
     return formatRupiah(amount);
   };
 
-  // Quick category icon helper
   const getCategoryIcon = (kategori: string) => {
     const k = kategori.toLowerCase();
-    if (k.includes('listrik')) return <Zap className="w-4 h-4 text-blue-400" />;
-    if (k.includes('transport')) return <Car className="w-4 h-4 text-slate-400" />;
-    if (k.includes('dating')) return <Heart className="w-4 h-4 text-slate-400" />;
-    if (k.includes('jajan') || k.includes('makan')) return <Coffee className="w-4 h-4 text-slate-400" />;
-    return <CreditCard className="w-4 h-4 text-slate-400" />;
+    if (k.includes('listrik')) return <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />;
+    if (k.includes('transport')) return <Car className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
+    if (k.includes('dating')) return <Heart className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />;
+    if (k.includes('jajan') || k.includes('makan')) return <Coffee className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />;
+    return <CreditCard className="w-3.5 h-3.5 text-slate-500" />;
   };
 
-  return (
-    <div className="space-y-6 w-full max-w-full min-w-0">
-      {/* HERO SECTION: Large Balance & Dual Frosted Cards */}
-      <GlassContainer settings={settings} className="p-5 sm:p-7 relative overflow-hidden w-full max-w-full min-w-0">
-        <div className="relative z-10 w-full min-w-0">
-          {/* Top Label & Actions */}
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-semibold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              Total Kekayaan Bersih (Net Worth)
-            </span>
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* Single Consolidated Action Button: Ekspor Laporan Bulanan (PDF) */}
-              <button
-                id="btn-hero-export-pdf"
-                onClick={() => {
-                  triggerHaptic('medium');
-                  setIsReportPreviewOpen(true);
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition active:scale-95 cursor-pointer ${
-                  isDark
-                    ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-900 text-white shadow-xs'
-                }`}
-                title="Ekspor Laporan Bulanan (PDF) & Cetak Resmi"
-              >
-                <FileDown className="w-3.5 h-3.5 text-slate-300" />
-                <span>Ekspor PDF</span>
-              </button>
+  const recentTxs = useMemo(() => {
+    return transactions
+      .filter((t) => t.tipe === 'Expense' || t.tipe === 'Income')
+      .slice(0, 6);
+  }, [transactions]);
 
-              {onOpenCalculator && (
+  return (
+    <div className="space-y-3.5 w-full max-w-full min-w-0">
+      {/* 1. MINIMALIST SYMMETRICAL KPI STRIP (4 EQUAL CARDS, NO VERBOSE TEXTBOOK CAPTIONS) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 items-stretch">
+        {/* KPI 1: Emergency Runway */}
+        <div className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${cardSurface}`}>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 truncate">
+              Runway Darurat
+            </span>
+            <ShieldCheck className="w-3.5 h-3.5 text-[#047857] dark:text-emerald-400 shrink-0" />
+          </div>
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
+            <span className="text-base sm:text-lg font-black font-mono tabular-nums leading-none">
+              {wealthRatios.runwayMonths} <span className="text-xs font-bold opacity-75">Bln</span>
+            </span>
+            <span
+              className={`text-[10px] font-bold px-1.5 py-0.5 rounded border leading-tight ${
+                wealthRatios.runwayMonths >= 6
+                  ? isDark
+                    ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300'
+                    : 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46]'
+                  : isDark
+                  ? 'bg-amber-950/60 border-amber-700 text-amber-300'
+                  : 'bg-[#fef3c7] border-[#fcd34d] text-[#92400e]'
+              }`}
+            >
+              {wealthRatios.runwayMonths >= 6 ? 'Optimal' : wealthRatios.runwayMonths >= 3 ? 'Aman' : '<3 Bln'}
+            </span>
+          </div>
+        </div>
+
+        {/* KPI 2: Savings Rate */}
+        <div className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${cardSurface}`}>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 truncate">
+              Rasio Tabungan
+            </span>
+            <TrendingUp className="w-3.5 h-3.5 text-[#1d4ed8] dark:text-blue-400 shrink-0" />
+          </div>
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
+            <span className="text-base sm:text-lg font-black font-mono tabular-nums leading-none">
+              {wealthRatios.savingsRate}%
+            </span>
+            <span
+              className={`text-[10px] font-bold px-1.5 py-0.5 rounded border leading-tight ${
+                wealthRatios.savingsRate >= 20
+                  ? isDark
+                    ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300'
+                    : 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46]'
+                  : isDark
+                  ? 'bg-rose-950/60 border-rose-800 text-rose-300'
+                  : 'bg-[#ffe4e6] border-[#fda4af] text-[#9f1239]'
+              }`}
+            >
+              {wealthRatios.savingsRate >= 30 ? 'Sehat' : wealthRatios.savingsRate >= 15 ? 'Stabil' : 'Ketat'}
+            </span>
+          </div>
+        </div>
+
+        {/* KPI 3: Daily Burn & Quota */}
+        <div className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${cardSurface}`}>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 truncate">
+              Burn Rate Harian
+            </span>
+            <Flame className="w-3.5 h-3.5 text-[#be123c] dark:text-rose-400 shrink-0" />
+          </div>
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
+            <span className="text-sm sm:text-base font-black font-mono tabular-nums leading-none truncate">
+              {hideBalance ? '••••••' : `${formatRupiah(wealthRatios.dailyBurn)}`}
+            </span>
+            <span
+              className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border leading-tight shrink-0 ${
+                wealthRatios.budgetUsedPct <= 85
+                  ? isDark
+                    ? 'bg-blue-950/60 border-blue-800 text-blue-300'
+                    : 'bg-[#dbeafe] border-[#93c5fd] text-[#1e40af]'
+                  : isDark
+                  ? 'bg-rose-950/60 border-rose-800 text-rose-300'
+                  : 'bg-[#ffe4e6] border-[#fda4af] text-[#9f1239]'
+              }`}
+            >
+              {wealthRatios.budgetUsedPct}% kuota
+            </span>
+          </div>
+        </div>
+
+        {/* KPI 4: Asset Allocation Split */}
+        <div className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${cardSurface}`}>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 truncate">
+              Alokasi Investasi
+            </span>
+            <Scale className="w-3.5 h-3.5 text-[#b45309] dark:text-amber-400 shrink-0" />
+          </div>
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
+            <span className="text-base sm:text-lg font-black font-mono tabular-nums leading-none">
+              {wealthRatios.investedPct}%
+            </span>
+            <span
+              className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border leading-tight ${
+                isDark
+                  ? 'bg-[#1a2130] border-[#2e3a4f] text-slate-300'
+                  : 'bg-[#faf7f2] border-[#e6dfd1] text-stone-700'
+              }`}
+            >
+              {wealthRatios.liquidPct}% Kas
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. 2-COLUMN WORKBENCH (LEFT 7 COLS: CHART & BUDGETS | RIGHT 5 COLS: SYMMETRICAL NET WORTH & ACCORDIONS) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+        {/* LEFT COLUMN (7 COLS): Net Worth Line Chart & Budget Envelopes */}
+        <div className="lg:col-span-7 space-y-3.5 min-w-0">
+          {/* Collapsible Net Worth Multi-Month Line Chart */}
+          <div className={`rounded-xl border overflow-hidden ${cardSurface}`}>
+            <div className="px-3.5 py-2.5 border-b border-current/10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <LineChart className="w-3.5 h-3.5 text-[#1d4ed8] shrink-0" />
+                <h2 className="text-xs font-extrabold uppercase tracking-wider truncate">
+                  Grafik Kekayaan & Arus Kas
+                </h2>
+              </div>
+              <button
+                onClick={() => setShowLineChart(!showLineChart)}
+                className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0 ${subSurface}`}
+              >
+                <span>{showLineChart ? 'Tutup' : 'Buka'}</span>
+                {showLineChart ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+            </div>
+
+            {showLineChart && (
+              <div className="p-3 sm:p-4">
+                <RingkasanLineChart
+                  totalAset={totalAset}
+                  cashStandbyDanaDarurat={cashStandbyDanaDarurat}
+                  totalInvestment={totalInvestment}
+                  totalPemasukan={totalPemasukan}
+                  totalPengeluaran={totalPengeluaran}
+                  history={history}
+                  transactions={transactions}
+                  currentMonthSheet={currentMonthSheet}
+                  availableSheets={availableSheets}
+                  sheetSummaries={sheetSummaries}
+                  isDark={isDark}
+                  hideBalance={hideBalance}
+                  onNavigate={onNavigate}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Compact Symmetrical Budget Allocation Card */}
+          <div className={`p-3.5 sm:p-4 rounded-xl border space-y-3 ${cardSurface}`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <PieChart className="w-3.5 h-3.5 text-[#1d4ed8] shrink-0" />
+                <h3 className="text-xs font-extrabold uppercase tracking-wider truncate">
+                  Pos Anggaran ({budgets.length})
+                </h3>
+              </div>
+              {onNavigate && (
+                <button
+                  onClick={() => onNavigate('budgeting')}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0 ${subSurface}`}
+                >
+                  <span>Kelola</span>
+                  <ChevronRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {budgets.length === 0 ? (
+              <div className={`p-4 rounded-lg border text-center text-xs opacity-75 ${subSurface}`}>
+                Belum ada pos anggaran terdeteksi pada bulan {currentMonthSheet}.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {budgets.slice(0, 6).map((b) => {
+                  const capacity = b.totalSaldo > 0 ? b.totalSaldo : b.budgeting || b.targetBulanan || 0;
+                  const spent = b.actualSpend || 0;
+                  const remaining = b.sisa !== undefined ? b.sisa : capacity - spent;
+                  const pct = capacity > 0 ? Math.min(100, Math.round((spent / capacity) * 100)) : 0;
+                  const isOver = remaining < 0 || pct >= 95;
+
+                  return (
+                    <div key={b.id} className={`p-2.5 rounded-lg border flex flex-col justify-between gap-1.5 ${subSurface}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold truncate">{b.nama}</span>
+                        <span
+                          className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+                            isOver
+                              ? isDark
+                                ? 'bg-rose-950/60 border-rose-800 text-rose-300'
+                                : 'bg-[#ffe4e6] border-[#fda4af] text-[#9f1239]'
+                              : isDark
+                              ? 'bg-emerald-950/60 border-emerald-800 text-emerald-300'
+                              : 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46]'
+                          }`}
+                        >
+                          {pct}%
+                        </span>
+                      </div>
+
+                      <div className="w-full h-1.5 rounded-full bg-current/10 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isOver ? 'bg-[#be123c]' : pct > 75 ? 'bg-[#d97706]' : 'bg-[#047857]'
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(3, pct))}%` }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                        <span className="opacity-70 truncate">Pakai: {displayMoney(spent)}</span>
+                        <span className="font-bold shrink-0">Sisa: {displayMoney(remaining)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN (5 COLS STICKY): Symmetrical Net Worth Card & Clean Accordions */}
+        <div className="lg:col-span-5 lg:sticky lg:top-16 space-y-3.5 min-w-0">
+          {/* Primary Net Worth & Cashflow Card */}
+          <div className={`p-3.5 sm:p-4 rounded-xl border space-y-3 ${cardSurface}`}>
+            {/* Header & Quick Utilities */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-65">
+                Total Kekayaan Bersih
+              </span>
+              <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => {
                     triggerHaptic('medium');
-                    onOpenCalculator();
+                    setIsReportPreviewOpen(true);
                   }}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition active:scale-95 cursor-pointer ${
-                    isDark
-                      ? 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
-                      : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
-                  }`}
-                  title="Buka Kalkulator Pensiun"
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${subSurface}`}
+                  title="Ekspor Laporan PDF"
                 >
-                  <Calculator className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Kalkulator</span>
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span>PDF</span>
                 </button>
-              )}
-              <button
-                onClick={() => {
-                  triggerHaptic('light');
-                  setHideBalance(!hideBalance);
-                }}
-                className={`p-2 rounded-xl border transition cursor-pointer ${
-                  isDark
-                    ? 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-400 hover:text-white'
-                    : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700 hover:text-slate-900 shadow-xs'
-                }`}
-                title={hideBalance ? 'Tampilkan Saldo' : 'Sembunyikan Saldo'}
-              >
-                {hideBalance ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
 
-          {/* Big Hero Number */}
-          <div className="mt-2 flex flex-wrap items-baseline gap-3">
-            <h1 className={`text-3xl sm:text-5xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              {displayMoney(totalAset)}
-            </h1>
-            {momGrowth ? (
-              <span className={`text-xs font-semibold px-2 py-0.5 rounded-lg border inline-flex items-center gap-1 ${
-                momGrowth.diff >= 0
-                  ? 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20'
-                  : 'text-rose-500 bg-rose-500/10 border-rose-500/20'
-              }`}>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-                {momGrowth.diff >= 0 ? `+${formatRupiah(momGrowth.diff)}` : formatRupiah(momGrowth.diff)} ({momGrowth.pct >= 0 ? `+${momGrowth.pct}%` : `${momGrowth.pct}%`})
-              </span>
-            ) : totalAset > 0 ? (
-              <span className="text-xs font-medium text-slate-400 px-2 py-0.5 rounded-lg bg-slate-500/10 border border-slate-500/20">
-                {currentMonthSheet}
-              </span>
-            ) : null}
-          </div>
-
-          <p className={`text-xs mt-1.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-            Kas Cair & Dana Darurat: <strong className={isDark ? "text-slate-200" : "text-slate-900"}>{displayMoney(cashStandbyDanaDarurat)}</strong> • Portofolio Investasi: <strong className={isDark ? "text-slate-200" : "text-slate-900"}>{displayMoney(totalInvestment)}</strong>
-          </p>
-
-          {/* SPLIT ROW: INCOME (LEFT) & PENGELUARAN (RIGHT) */}
-          <div className="mt-5 w-full min-w-0">
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 w-full">
-              {/* 1. Income Card (Left) */}
-              <div
-                className={`p-3.5 sm:p-4 rounded-2xl border transition-all ${
-                  isDark ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50/90 border-slate-200/90 shadow-xs'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 mb-1.5">
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                    isDark ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
-                  }`}>
-                    <ArrowDownLeft className="w-3 h-3" />
-                  </div>
-                  <span className={`text-[11px] sm:text-xs font-semibold truncate ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                    Income Bulanan
-                  </span>
-                </div>
-                <h3 className={`text-base sm:text-2xl font-bold tracking-tight truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  {displayMoney(totalPemasukan)}
-                </h3>
-                <span className={`text-[10px] sm:text-[11px] block mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Periode {currentMonthSheet}
-                </span>
-              </div>
-
-              {/* 2. Spendings Card (Right) */}
-              <div
-                className={`p-3.5 sm:p-4 rounded-2xl border transition-all ${
-                  isDark ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50/90 border-slate-200/90 shadow-xs'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 mb-1.5">
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                    isDark ? 'bg-rose-500/15 text-rose-400' : 'bg-rose-100 text-rose-700'
-                  }`}>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </div>
-                  <span className={`text-[11px] sm:text-xs font-semibold truncate ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                    Total Pengeluaran
-                  </span>
-                </div>
-                <h3 className={`text-base sm:text-2xl font-bold tracking-tight truncate ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>
-                  {displayMoney(totalPengeluaran)}
-                </h3>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] sm:text-[11px]">
-                  <span className={`font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                    {spendRatio}% Income
-                  </span>
-                  <span className="text-slate-400">•</span>
-                  <span className={`truncate ${
-                    sisaSaldoIncome >= 0
-                      ? isDark ? 'text-emerald-400' : 'text-emerald-700 font-medium'
-                      : isDark ? 'text-rose-400' : 'text-rose-600 font-medium'
-                  }`}>
-                    {sisaSaldoIncome >= 0 ? `Surplus: +${displayMoney(sisaSaldoIncome)}` : `Defisit: -${displayMoney(Math.abs(sisaSaldoIncome))}`}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </GlassContainer>
-
-      {/* LINE-CHARTS-9 FINANCIAL PERFORMANCE & VALUATION CONTAINER */}
-      <RingkasanLineChart
-        totalAset={totalAset}
-        cashStandbyDanaDarurat={cashStandbyDanaDarurat}
-        totalInvestment={totalInvestment}
-        totalPemasukan={totalPemasukan}
-        totalPengeluaran={totalPengeluaran}
-        history={history}
-        transactions={transactions}
-        currentMonthSheet={currentMonthSheet}
-        availableSheets={availableSheets}
-        sheetSummaries={sheetSummaries}
-        isDark={isDark}
-        hideBalance={hideBalance}
-        onNavigate={onNavigate}
-      />
-
-      {/* QUICK ACTIONS ROW (Light grey, navy, white, black, dark red palette) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0">
-        <button
-          onClick={() => {
-            triggerHaptic('selection');
-            onNavigate?.('cashflow');
-          }}
-          className={`flex items-center gap-3 p-3.5 rounded-2xl transition-all text-left active:scale-[0.98] cursor-pointer ${
-            isLight
-              ? 'bg-white hover:bg-slate-50 border border-slate-200/90 shadow-sm shadow-slate-900/5'
-              : 'bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 shadow-lg shadow-black/20'
-          }`}
-        >
-          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 shadow-sm ${
-            isLight
-              ? 'bg-slate-100 border-slate-200 text-slate-900'
-              : 'bg-white/10 border-white/15 text-white'
-          }`}>
-            <PlusCircle className={`w-5 h-5 ${isLight ? 'text-slate-900' : 'text-white'}`} />
-          </div>
-          <div>
-            <span className={`text-xs font-bold block leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Input Transaksi
-            </span>
-            <span className={`text-[10px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Auto-sync Sheet
-            </span>
-          </div>
-        </button>
-
-        <button
-          onClick={() => {
-            triggerHaptic('selection');
-            onNavigate?.('accounts');
-          }}
-          className={`flex items-center gap-3 p-3.5 rounded-2xl transition-all text-left active:scale-[0.98] cursor-pointer ${
-            isLight
-              ? 'bg-white hover:bg-slate-50 border border-slate-200/90 shadow-sm shadow-slate-900/5'
-              : 'bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 shadow-lg shadow-black/20'
-          }`}
-        >
-          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 shadow-sm ${
-            isLight
-              ? 'bg-slate-100 border-slate-200 text-slate-900'
-              : 'bg-white/10 border-white/15 text-white'
-          }`}>
-            <ArrowLeftRight className={`w-5 h-5 ${isLight ? 'text-slate-900' : 'text-white'}`} />
-          </div>
-          <div>
-            <span className={`text-xs font-bold block leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Transfer Saldo
-            </span>
-            <span className={`text-[10px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              {accounts.length > 0 ? `Antar ${accounts.length} Rekening` : 'Antar Rekening'}
-            </span>
-          </div>
-        </button>
-
-        <button
-          onClick={() => {
-            triggerHaptic('selection');
-            onNavigate?.('budgeting');
-          }}
-          className={`flex items-center gap-3 p-3.5 rounded-2xl transition-all text-left active:scale-[0.98] cursor-pointer ${
-            isLight
-              ? 'bg-white hover:bg-slate-50 border border-slate-200/90 shadow-sm shadow-slate-900/5'
-              : 'bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 shadow-lg shadow-black/20'
-          }`}
-        >
-          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 shadow-sm ${
-            isLight
-              ? 'bg-slate-100 border-slate-200 text-slate-900'
-              : 'bg-white/10 border-white/15 text-white'
-          }`}>
-            <PieChart className={`w-5 h-5 ${isLight ? 'text-slate-900' : 'text-white'}`} />
-          </div>
-          <div>
-            <span className={`text-xs font-bold block leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              {budgets.length > 0 ? `${budgets.length} Pos Budget` : 'Pos Budget'}
-            </span>
-            <span className={`text-[10px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Kontrol Anggaran
-            </span>
-          </div>
-        </button>
-
-        <button
-          onClick={() => {
-            triggerHaptic('medium');
-            onSyncGoogleSheets?.();
-          }}
-          disabled={isSyncing}
-          className={`flex items-center gap-3 p-3.5 rounded-2xl transition-all text-left active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
-            isLight
-              ? 'bg-white hover:bg-slate-50 border border-slate-200/90 shadow-sm shadow-slate-900/5'
-              : 'bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 shadow-lg shadow-black/20'
-          }`}
-        >
-          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 shadow-sm ${
-            isLight
-              ? 'bg-slate-100 border-slate-200 text-slate-900'
-              : 'bg-white/10 border-white/15 text-white'
-          }`}>
-            <RefreshCw className={`w-5 h-5 ${isSyncing ? 'animate-spin' : ''} ${isLight ? 'text-slate-900' : 'text-white'}`} />
-          </div>
-          <div>
-            <span className={`text-xs font-bold block leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Sync Sheets
-            </span>
-            <span className={`text-[10px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              {isSyncing ? 'Proses...' : 'Tarik Data'}
-            </span>
-          </div>
-        </button>
-      </div>
-
-      {/* "MY WALLETS" DIRECT SWIPE CARDS CAROUSEL */}
-      <div className="space-y-3 w-full max-w-full min-w-0 overflow-hidden">
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <Building2 className={`w-4 h-4 ${isLight ? 'text-slate-700' : 'text-slate-300'}`} />
-            <h3 className={`text-sm font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Dompet & Rekening Aktif
-            </h3>
-          </div>
-
-          <button
-            onClick={() => onNavigate?.('accounts')}
-            className={`text-xs font-medium inline-flex items-center gap-1 ${isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'}`}
-          >
-            Kelola Rekening
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Swipe Carousel with touch-pan-x, direct horizontal swipe & Cascade Center Focus */}
-        {accounts.length > 0 ? (
-          <>
-            <div
-              ref={walletScrollRef}
-              className="flex items-center gap-2.5 sm:gap-3.5 overflow-x-auto no-scrollbar py-3 px-2 sm:px-4 w-full max-w-full min-w-0 touch-pan-x snap-x snap-mandatory"
-              style={{
-                WebkitOverflowScrolling: 'touch'
-              }}
-            >
-              {accounts.map((acc, idx) => {
-                const isCenter = idx === centerWalletIndex;
-                const isNegative = acc.totalSaldo < 0;
-
-                return (
-                  <div
-                    key={acc.nama}
-                    onClick={() => scrollToWallet(idx)}
-                    className={`w-[172px] sm:w-[215px] h-[106px] sm:h-[114px] shrink-0 p-3 sm:p-3.5 rounded-2xl flex flex-col justify-between snap-center transition-all duration-200 transform cursor-pointer select-none ${
-                      isLight
-                        ? isCenter
-                          ? 'bg-white scale-[1.02] sm:scale-105 border-2 border-slate-900 shadow-md z-10'
-                          : 'bg-slate-100/90 scale-[0.96] border border-slate-200/90 opacity-90 hover:opacity-100 hover:scale-[0.98]'
-                        : isCenter
-                          ? 'bg-slate-800/95 scale-[1.02] sm:scale-105 border-2 border-slate-400 shadow-lg z-10'
-                          : 'bg-slate-900/90 scale-[0.96] border border-white/10 opacity-80 hover:opacity-100 hover:scale-[0.98]'
-                    }`}
+                {onOpenCalculator && (
+                  <button
+                    onClick={() => {
+                      triggerHaptic('light');
+                      onOpenCalculator();
+                    }}
+                    className={`p-1.5 rounded-lg border transition cursor-pointer ${subSurface}`}
+                    title="Kalkulator Pensiun 4%"
                   >
-                    {/* Top header row: Bank name + Badge/Status (fixed height, uniform) */}
-                    <div className="flex items-center justify-between text-xs gap-1">
-                      <span className={`font-semibold tracking-tight flex items-center gap-1.5 truncate ${
-                        isLight ? 'text-slate-900' : 'text-white'
-                      }`}>
-                        <CreditCard className={`w-3.5 h-3.5 shrink-0 ${isLight ? 'text-slate-700' : 'text-slate-300'}`} />
-                        <span className="truncate">{acc.nama}</span>
-                      </span>
-                      {isNegative && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 bg-red-500/20 text-red-600 dark:text-red-300 border border-red-500/30">
-                          Minus
-                        </span>
-                      )}
-                    </div>
+                    <Calculator className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
-                    {/* Middle row: Saldo Terkini + Amount */}
-                    <div className="my-auto py-0.5">
-                      <span className={`text-[10px] block leading-tight ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Saldo Terkini</span>
-                      <span className={`text-sm sm:text-base font-black tracking-tight truncate block ${
-                        isNegative
-                          ? isLight ? 'text-red-700' : 'text-red-400'
-                          : isLight ? 'text-slate-900' : 'text-white'
-                      }`}>
-                        {displayMoney(acc.totalSaldo)}
-                      </span>
-                    </div>
-
-                    {/* Bottom row */}
-                    <div className={`pt-1.5 border-t flex items-center justify-between text-[10px] leading-tight ${
-                      isLight ? 'border-slate-200' : 'border-white/10'
-                    }`}>
-                      {acc.spendBulanIniPercent !== undefined && acc.spendBulanIniPercent > 0 ? (
-                        <>
-                          <span className={isLight ? 'text-slate-500' : 'text-slate-400'}>Serapan:</span>
-                          <span className={`font-bold ${isLight ? 'text-red-700' : 'text-red-400'}`}>{acc.spendBulanIniPercent}%</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className={isLight ? 'text-slate-500' : 'text-slate-400'}>Status:</span>
-                          <span className={`font-medium ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>Siap Pakai</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Carousel indicator dots */}
-            <div className="flex items-center justify-center gap-1.5 pt-1">
-              {accounts.map((acc, idx) => (
                 <button
-                  key={acc.nama}
-                  onClick={() => scrollToWallet(idx)}
-                  className={`transition-all duration-300 rounded-full ${
-                    idx === centerWalletIndex
-                      ? isLight ? 'w-5 h-1.5 bg-slate-900' : 'w-5 h-1.5 bg-white'
-                      : isLight ? 'w-1.5 h-1.5 bg-slate-300' : 'w-1.5 h-1.5 bg-white/20 hover:bg-white/40'
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setHideBalance(!hideBalance);
+                  }}
+                  className={`p-1.5 rounded-lg border transition cursor-pointer ${subSurface}`}
+                  title={hideBalance ? 'Tampilkan Saldo' : 'Sembunyikan Saldo'}
+                >
+                  {hideBalance ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Hero Balance */}
+            <div className="flex items-baseline justify-between gap-2 flex-wrap">
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight font-mono tabular-nums">
+                {displayMoney(totalAset)}
+              </h2>
+              {momGrowth && (
+                <span
+                  className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
+                    momGrowth.diff >= 0
+                      ? isDark
+                        ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300'
+                        : 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46]'
+                      : isDark
+                      ? 'bg-rose-950/60 border-rose-800 text-rose-300'
+                      : 'bg-[#ffe4e6] border-[#fda4af] text-[#9f1239]'
                   }`}
-                  aria-label={`Pilih ${acc.nama}`}
-                />
-              ))}
+                >
+                  <ArrowUpRight className="w-3 h-3" />
+                  {momGrowth.pct >= 0 ? `+${momGrowth.pct}%` : `${momGrowth.pct}%`} MoM
+                </span>
+              )}
             </div>
-          </>
-        ) : (
-          <div className={`p-4 rounded-2xl border text-center text-xs ${
-            isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-white/[0.03] border-white/10 text-slate-400'
-          }`}>
-            Belum ada rekening aktif. Buka tab <strong className={`cursor-pointer hover:underline ${isLight ? 'text-slate-900' : 'text-white'}`} onClick={() => onNavigate?.('accounts')}>Saldo Rekening</strong> untuk menambahkan rekening bank atau dompet digital.
+
+            {/* 100% SYMMETRICAL 2x2 GRID: Kas & Darurat, Investasi, Pemasukan, Pengeluaran */}
+            <div className="grid grid-cols-2 gap-2.5 items-stretch">
+              {/* Box 1: Kas Cair & Darurat */}
+              <div
+                onClick={() => onNavigate?.('accounts')}
+                className={`p-2.5 rounded-lg border flex flex-col justify-between gap-1 cursor-pointer transition hover:border-blue-500/40 ${subSurface}`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase opacity-65 truncate">
+                    Kas & Darurat
+                  </span>
+                  <span className="text-[10px] font-mono font-bold opacity-60 shrink-0">
+                    {wealthRatios.liquidPct}%
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-black font-mono tabular-nums truncate">
+                  {displayMoney(cashStandbyDanaDarurat)}
+                </p>
+              </div>
+
+              {/* Box 2: Portofolio Investasi */}
+              <div
+                onClick={() => onNavigate?.('portfolio')}
+                className={`p-2.5 rounded-lg border flex flex-col justify-between gap-1 cursor-pointer transition hover:border-blue-500/40 ${subSurface}`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase opacity-65 truncate">
+                    Investasi
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-[#1d4ed8] dark:text-blue-400 shrink-0">
+                    {wealthRatios.investedPct}%
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-black font-mono tabular-nums text-[#1d4ed8] dark:text-blue-400 truncate">
+                  {displayMoney(totalInvestment)}
+                </p>
+              </div>
+
+              {/* Box 3: Pemasukan */}
+              <div
+                onClick={() => onNavigate?.('cashflow')}
+                className={`p-2.5 rounded-lg border flex flex-col justify-between gap-1 cursor-pointer transition hover:border-emerald-500/40 ${subSurface}`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase opacity-65 truncate">
+                    Pemasukan
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-[#047857] dark:text-emerald-400 shrink-0">
+                    +{saveRatio}%
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-black font-mono tabular-nums text-[#047857] dark:text-emerald-400 truncate">
+                  {displayMoney(totalPemasukan)}
+                </p>
+              </div>
+
+              {/* Box 4: Pengeluaran */}
+              <div
+                onClick={() => onNavigate?.('cashflow')}
+                className={`p-2.5 rounded-lg border flex flex-col justify-between gap-1 cursor-pointer transition hover:border-rose-500/40 ${subSurface}`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase opacity-65 truncate">
+                    Pengeluaran
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-[#be123c] dark:text-rose-400 shrink-0">
+                    {spendRatio}%
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-black font-mono tabular-nums text-[#be123c] dark:text-rose-400 truncate">
+                  {displayMoney(totalPengeluaran)}
+                </p>
+              </div>
+            </div>
+
+            {/* Net Free Cashflow Line */}
+            <div className="pt-2 border-t border-current/10 flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold opacity-75 truncate">Sisa Kas Bersih (Free Cashflow)</span>
+              <span
+                className={`font-mono font-black tabular-nums shrink-0 ${
+                  sisaSaldoIncome >= 0
+                    ? 'text-[#047857] dark:text-emerald-400'
+                    : 'text-[#be123c] dark:text-rose-400'
+                }`}
+              >
+                {displayMoney(sisaSaldoIncome)}
+              </span>
+            </div>
           </div>
-        )}
+
+          {/* SYMMETRICAL ACCORDIONS: Accounts, Assets & Recent Mutations */}
+          <div className={`rounded-xl border divide-y divide-current/10 overflow-hidden ${cardSurface}`}>
+            {/* Accordion 1: Saldo Rekening & Dompet */}
+            <div>
+              <button
+                onClick={() => setOpenAccordion(openAccordion === 'accounts' ? null : 'accounts')}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-current/[0.02]"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Landmark className="w-3.5 h-3.5 text-[#1d4ed8] shrink-0" />
+                  <span className="text-xs font-extrabold truncate">
+                    Saldo Rekening ({accounts.length})
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] font-mono font-bold tabular-nums opacity-75">
+                    {displayMoney(cashStandbyDanaDarurat)}
+                  </span>
+                  {openAccordion === 'accounts' ? (
+                    <ChevronUp className="w-3.5 h-3.5 opacity-60" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+                  )}
+                </div>
+              </button>
+
+              {openAccordion === 'accounts' && (
+                <div className="px-3.5 pb-3 pt-1 space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
+                    {accounts.map((acc) => (
+                      <div
+                        key={acc.nama}
+                        className={`h-9 px-2.5 rounded-lg border flex items-center justify-between gap-2 text-xs ${subSurface}`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Building2 className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                          <span className="font-bold truncate">{acc.nama}</span>
+                        </div>
+                        <span className="font-mono font-extrabold tabular-nums shrink-0">
+                          {displayMoney(acc.totalSaldo)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {onNavigate && (
+                    <button
+                      onClick={() => onNavigate('accounts')}
+                      className="w-full pt-0.5 text-[11px] font-bold text-[#1d4ed8] dark:text-blue-400 hover:underline text-right cursor-pointer"
+                    >
+                      Kelola Rekening →
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Accordion 2: Portofolio Aset & Dana Darurat */}
+            <div>
+              <button
+                onClick={() => setOpenAccordion(openAccordion === 'assets' ? null : 'assets')}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-current/[0.02]"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <TrendingUp className="w-3.5 h-3.5 text-[#047857] shrink-0" />
+                  <span className="text-xs font-extrabold truncate">
+                    Detail Aset & Investasi ({assets.length})
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] font-mono font-bold tabular-nums opacity-75">
+                    {displayMoney(totalInvestment)}
+                  </span>
+                  {openAccordion === 'assets' ? (
+                    <ChevronUp className="w-3.5 h-3.5 opacity-60" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+                  )}
+                </div>
+              </button>
+
+              {openAccordion === 'assets' && (
+                <div className="px-3.5 pb-3 pt-1 space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
+                    {emergencyFund && (
+                      <div
+                        className={`h-9 px-2.5 rounded-lg border flex items-center justify-between gap-2 text-xs ${subSurface}`}
+                      >
+                        <span className="font-bold truncate">
+                          Dana Darurat ({emergencyFund.persentase}%)
+                        </span>
+                        <span className="font-mono font-extrabold tabular-nums shrink-0">
+                          {displayMoney(emergencyFund.current)}
+                        </span>
+                      </div>
+                    )}
+                    {assets.map((asset) => (
+                      <div
+                        key={asset.nama}
+                        className={`h-9 px-2.5 rounded-lg border flex items-center justify-between gap-2 text-xs ${subSurface}`}
+                      >
+                        <span className="font-bold truncate">{asset.nama}</span>
+                        <span className="font-mono font-extrabold tabular-nums shrink-0">
+                          {displayMoney(asset.nilaiAkhirBulan)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {onNavigate && (
+                    <div className="flex items-center justify-between pt-0.5">
+                      <button
+                        onClick={() => onNavigate('portfolio')}
+                        className="text-[11px] font-bold text-[#1d4ed8] dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        Detail Portofolio
+                      </button>
+                      <button
+                        onClick={() => onNavigate('investing')}
+                        className="text-[11px] font-bold text-[#047857] dark:text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        Jurnal Trading →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Accordion 3: Mutasi Terakhir */}
+            <div>
+              <button
+                onClick={() => setOpenAccordion(openAccordion === 'recent' ? null : 'recent')}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-current/[0.02]"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Wallet className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
+                  <span className="text-xs font-extrabold truncate">
+                    Mutasi Terakhir ({recentTxs.length})
+                  </span>
+                </div>
+                {openAccordion === 'recent' ? (
+                  <ChevronUp className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                )}
+              </button>
+
+              {openAccordion === 'recent' && (
+                <div className="px-3.5 pb-3 pt-1 space-y-1.5">
+                  {recentTxs.length === 0 ? (
+                    <p className="text-xs opacity-65 py-2 text-center">Belum ada transaksi tercatat.</p>
+                  ) : (
+                    recentTxs.map((tx) => (
+                      <div
+                        key={tx.id}
+                        className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-xs ${subSurface}`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {getCategoryIcon(tx.kategori)}
+                          <div className="min-w-0">
+                            <p className="font-bold truncate">{tx.catatan || tx.kategori}</p>
+                            <p className="text-[10px] opacity-65 truncate">
+                              {tx.kategori} • {tx.akun}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono font-extrabold tabular-nums shrink-0 ${
+                            tx.tipe === 'Income'
+                              ? 'text-[#047857] dark:text-emerald-400'
+                              : 'text-[#be123c] dark:text-rose-400'
+                          }`}
+                        >
+                          {tx.tipe === 'Income' ? '+' : '-'}
+                          {displayMoney(tx.jumlah)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                  {onNavigate && (
+                    <button
+                      onClick={() => onNavigate('cashflow')}
+                      className="w-full pt-0.5 text-[11px] font-bold text-[#1d4ed8] dark:text-blue-400 hover:underline text-right cursor-pointer"
+                    >
+                      Semua Mutasi →
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* TWO COLUMNS: BUDGETING GOALS & RECENT TRANSACTIONS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full min-w-0">
-        {/* Left: Goals & Budget Envelopes Snapshot */}
-        <GlassContainer settings={settings} className="p-6">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className={`text-sm font-bold tracking-tight flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                <PieChart className={`w-4 h-4 ${isLight ? 'text-slate-700' : 'text-slate-300'}`} />
-                Budgeting Envelopes ({budgets.length} Kantong)
-              </h3>
-              <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Target Kuota: <strong className={isLight ? "text-slate-800" : "text-slate-200"}>{formatRupiah(budgets.reduce((s, b) => s + (b.budgeting || b.targetBulanan || 0), 0))}</strong> • Kapasitas: <strong className={isLight ? "text-slate-800" : "text-slate-200"}>{formatRupiah(budgets.reduce((s, b) => s + (b.totalSaldo || (b.saldoAwal || 0) + (b.budgeting || b.targetBulanan || 0)), 0))}</strong>
-              </p>
-            </div>
-
-            <button
-              onClick={() => onNavigate?.('budgeting')}
-              className={`text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${isLight ? 'text-slate-700 hover:text-slate-900' : 'text-slate-300 hover:text-white'}`}
-            >
-              Rincian
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="space-y-3.5">
-            {budgets.length > 0 ? (
-              budgets.slice(0, 4).map((b) => {
-                const monthlyBudget = b.budgeting || b.targetBulanan || 0;
-                const saldoAwal = b.saldoAwal || 0;
-                const totalSaldo = b.totalSaldo || saldoAwal + monthlyBudget;
-                const actualSpend = b.actualSpend || 0;
-                const sisa = b.sisa !== undefined ? b.sisa : totalSaldo - actualSpend;
-
-                const monthlySpendPct =
-                  monthlyBudget > 0 ? Number(((actualSpend / monthlyBudget) * 100).toFixed(1)) : 0;
-                const isOverMonthly = actualSpend > monthlyBudget && monthlyBudget > 0;
-                const monthlyDiff = actualSpend - monthlyBudget;
-                const totalSpendPct =
-                  totalSaldo > 0 ? Number(((actualSpend / totalSaldo) * 100).toFixed(1)) : 0;
-                const isDepleted = sisa <= 0;
-
-                return (
-                  <div key={b.id} className={`p-3 rounded-xl border space-y-2 ${
-                    isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-white/[0.03] border-white/10'
-                  }`}>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className={`font-semibold flex items-center gap-2 truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                        {getCategoryIcon(b.nama)}
-                        <span className="truncate">{b.nama}</span>
-                      </span>
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                        <span className={isLight ? 'text-slate-600' : 'text-slate-400'}>
-                          {formatRupiah(actualSpend)} / {formatRupiah(monthlyBudget)}
-                        </span>
-                        {isOverMonthly && (
-                          <span className="text-[10px] font-bold text-rose-500">
-                            (+{formatRupiah(monthlyDiff)})
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Clean Single Progress Bar */}
-                    <div className={`w-full h-1.5 rounded-full overflow-hidden ${isLight ? 'bg-slate-200' : 'bg-white/10'}`}>
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          isOverMonthly ? 'bg-rose-500' : isLight ? 'bg-slate-800' : 'bg-slate-300'
-                        }`}
-                        style={{ width: `${Math.min(100, monthlySpendPct)}%` }}
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between text-[10px]">
-                      <span className={isLight ? 'text-slate-500' : 'text-slate-400'}>
-                        {monthlySpendPct}% terpakai
-                      </span>
-                      <span className={isLight ? 'text-slate-700' : 'text-slate-300'}>
-                        Sisa Kantong: <strong className={isDepleted ? 'text-rose-500 font-bold' : isLight ? 'text-slate-900' : 'text-white'}>{formatRupiah(sisa)}</strong>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className={`p-4 rounded-2xl border text-center text-xs ${
-                isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-white/[0.03] border-white/10 text-slate-400'
-              }`}>
-                Belum ada pos budget terdaftar. Buka tab <strong className={`cursor-pointer hover:underline ${isLight ? 'text-slate-900' : 'text-white'}`} onClick={() => onNavigate?.('budgeting')}>Dompet & Rekening</strong> untuk membuat kantong anggaran.
-              </div>
-            )}
-          </div>
-        </GlassContainer>
-
-        {/* Right: Recent Transactions */}
-        <GlassContainer settings={settings} className="p-6">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className={`text-sm font-bold tracking-tight flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                <FileText className={`w-4 h-4 ${isLight ? 'text-slate-700' : 'text-slate-300'}`} />
-                Aktivitas Transaksi Terkini
-              </h3>
-              <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Sinkron dengan Google Sheets
-              </p>
-            </div>
-
-            <button
-              onClick={() => onNavigate?.('cashflow')}
-              className={`text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${isLight ? 'text-slate-700 hover:text-slate-900' : 'text-slate-300 hover:text-white'}`}
-            >
-              Lihat Mutasi
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="space-y-2.5">
-            {transactions.length > 0 ? (
-              transactions.slice(0, 5).map((t) => {
-                const isIncome = t.tipe === 'Income' || t.tipe === 'Transfer Masuk';
-                return (
-                  <div
-                    key={t.id}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition ${
-                      isLight
-                        ? 'bg-slate-50/80 hover:bg-white border-slate-200/90'
-                        : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/5'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
-                          isIncome
-                            ? isLight ? 'bg-slate-100 text-slate-800 border-slate-200' : 'bg-white/10 text-white border-white/15'
-                            : isLight ? 'bg-red-50 text-red-700 border-red-200' : 'bg-red-500/15 text-red-300 border-red-500/30'
-                        }`}
-                      >
-                        {isIncome ? (
-                          <ArrowDownLeft className="w-4 h-4" />
-                        ) : (
-                          <ArrowUpRight className="w-4 h-4" />
-                        )}
-                      </div>
-                      <div>
-                        <span className={`text-xs font-bold block ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                          {t.kategori}
-                        </span>
-                        <span className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                          {t.catatan || t.akun} • <span className={isLight ? 'text-slate-600' : 'text-slate-500'}>{t.akun}</span>
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span
-                        className={`text-xs font-black tracking-tight ${
-                          isIncome
-                            ? isLight ? 'text-slate-900' : 'text-white'
-                            : isLight ? 'text-red-700' : 'text-red-400'
-                        }`}
-                      >
-                        {isIncome ? '+' : '-'} {formatRupiah(t.jumlah)}
-                      </span>
-                      <span className={`text-[10px] block ${isLight ? 'text-slate-500' : 'text-slate-500'}`}>
-                        {t.bulan || currentMonthSheet}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className={`p-4 rounded-2xl border text-center text-xs ${
-                isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-white/[0.03] border-white/10 text-slate-400'
-              }`}>
-                Belum ada transaksi di periode {currentMonthSheet}. Klik <strong className={`cursor-pointer hover:underline ${isLight ? 'text-slate-900' : 'text-white'}`} onClick={() => onNavigate?.('cashflow')}>Input Transaksi</strong> untuk mulai mencatat arus kas.
-              </div>
-            )}
-          </div>
-        </GlassContainer>
-      </div>
-
-      {/* MODAL PREVIEW FOR UNIFIED 1-PAGE MONTHLY REPORT (Export PDF & Print) */}
+      {/* Unified Monthly Report Modal */}
       <UnifiedMonthlyReportModal
         isOpen={isReportPreviewOpen}
         onClose={() => setIsReportPreviewOpen(false)}
@@ -804,13 +819,12 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
         sisaSaldoIncome={sisaSaldoIncome}
         cashStandbyDanaDarurat={cashStandbyDanaDarurat}
         totalInvestment={totalInvestment}
-        transactions={transactions}
         budgets={budgets}
         accounts={accounts}
+        transactions={transactions}
         assets={assets}
         history={history}
         emergencyFund={emergencyFund}
-        settings={settings}
       />
     </div>
   );

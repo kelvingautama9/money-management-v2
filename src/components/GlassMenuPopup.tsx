@@ -491,14 +491,13 @@ export const GlassMenuPopup: React.FC<GlassMenuPopupProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-3 gap-2.5">
                 {[
-                  { id: 'light' as ThemeMode, name: 'Liquid Glass (Light)', icon: <Sun className="w-4 h-4 text-amber-500" />, desc: 'Pastel Clean' },
-                  { id: 'dark' as ThemeMode, name: 'Dark Obsidian', icon: <Moon className="w-4 h-4 text-sky-400" />, desc: 'Neon Cyber' },
-                  { id: 'beige' as ThemeMode, name: 'Warm Editorial', icon: <Palette className="w-4 h-4 text-amber-700" />, desc: 'Paper Tone' },
-                  { id: 'midnight' as ThemeMode, name: 'Midnight OLED', icon: <MoonStar className="w-4 h-4 text-purple-400" />, desc: 'Deep Black' },
+                  { id: 'beige' as ThemeMode, name: 'Beige / Vanilla', icon: <Palette className="w-4 h-4 text-amber-700" />, desc: 'Warm Editorial' },
+                  { id: 'light' as ThemeMode, name: 'Light White', icon: <Sun className="w-4 h-4 text-amber-500" />, desc: 'Crisp Clean' },
+                  { id: 'dark' as ThemeMode, name: 'Dark Obsidian', icon: <Moon className="w-4 h-4 text-sky-400" />, desc: 'Deep Slate' },
                 ].map((th) => {
-                  const isActive = (settings.themeMode || 'light') === th.id;
+                  const isActive = (settings.themeMode || 'beige') === th.id;
                   return (
                     <button
                       key={th.id}
@@ -506,33 +505,18 @@ export const GlassMenuPopup: React.FC<GlassMenuPopupProps> = ({
                         triggerHaptic('light');
                         onSelectTheme(th.id);
                       }}
-                      style={
-                        isDark
-                          ? isActive
-                            ? {
-                                background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.28) 0%, rgba(37, 99, 235, 0.12) 100%)',
-                                borderColor: 'rgba(96, 165, 250, 0.5)',
-                                boxShadow: '0 4px 16px rgba(59, 130, 246, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.3)'
-                              }
-                            : {
-                                background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%)',
-                                borderColor: 'rgba(255, 255, 255, 0.14)',
-                                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.15)'
-                              }
-                          : undefined
-                      }
-                      className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between ${
+                      className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
                         isActive
                           ? isDark
-                            ? 'text-white'
-                            : 'bg-blue-50 border-blue-500 ring-2 ring-blue-500 text-blue-950 font-bold shadow-sm'
+                            ? 'bg-[#1e2738] border-[#3b82f6] text-white'
+                            : 'bg-blue-50 border-blue-600 text-blue-950 font-bold'
                           : isDark
-                            ? 'hover:border-white/25 hover:bg-white/[0.08] text-white'
-                            : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800 shadow-xs'
+                            ? 'bg-[#131822] border-[#263042] text-white'
+                            : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-900'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-2">
-                        <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isDark ? 'bg-white/10' : 'bg-slate-100 border border-slate-200'}`}>
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${isDark ? 'bg-white/10' : 'bg-slate-100 border border-slate-200'}`}>
                           {th.icon}
                         </div>
                         {isActive && (
@@ -540,18 +524,10 @@ export const GlassMenuPopup: React.FC<GlassMenuPopupProps> = ({
                         )}
                       </div>
                       <div>
-                        <span className={`text-xs font-bold block leading-tight ${
-                          isActive
-                            ? isDark ? 'text-white font-black' : 'text-blue-950 font-black'
-                            : isDark ? 'text-slate-100' : 'text-slate-900'
-                        }`}>
+                        <span className="text-xs font-extrabold block leading-tight">
                           {th.name}
                         </span>
-                        <span className={`text-[10px] block mt-1 font-medium ${
-                          isActive
-                            ? isDark ? 'text-blue-200' : 'text-blue-800'
-                            : isDark ? 'text-slate-300' : 'text-slate-600'
-                        }`}>
+                        <span className="text-[10px] opacity-75 block mt-1 font-medium">
                           {th.desc}
                         </span>
                       </div>

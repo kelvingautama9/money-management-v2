@@ -3,7 +3,7 @@
 import React from 'react';
 import { ActiveAssetSummary, TradeRecord } from '../../types';
 import { formatRupiah } from '../../lib/sheetsApi';
-import { Clock, Filter, ArrowUpRight, TrendingUp, TrendingDown } from 'lucide-react';
+import { Clock, Filter, TrendingUp, TrendingDown } from 'lucide-react';
 
 interface ActiveAssetsSummaryTableProps {
   summaries?: ActiveAssetSummary[];
@@ -20,54 +20,67 @@ export const ActiveAssetsSummaryTable: React.FC<ActiveAssetsSummaryTableProps> =
   selectedAssetFilter = null,
   onSelectAsset
 }) => {
-  // Compute active summaries from floating trades if summaries array is empty
+  // Compute active summaries from floating trades if summaries array is empty, using unit-weighted USD/IDR entry prices
   const activeItems = React.useMemo(() => {
     if (summaries && summaries.length > 0) return summaries;
 
     const floatingTrades = trades.filter((t) => t.status === 'Floating');
     const assetMap = new Map<
       string,
-      { totalNominal: number; totalUnits: number; latestPrice: number; totalValue: number }
+      {
+        totalNominal: number;
+        totalUnits: number;
+        weightedEntryPriceSum: number;
+        latestPrice: number;
+        totalValue: number;
+      }
     >();
 
     floatingTrades.forEach((t) => {
       const asset = t.asset.toUpperCase();
+      const units = t.jumlah > 0 ? t.jumlah : 1;
       const existing = assetMap.get(asset) || {
         totalNominal: 0,
         totalUnits: 0,
+        weightedEntryPriceSum: 0,
         latestPrice: 0,
         totalValue: 0
       };
       existing.totalNominal += t.nominalIdr;
-      existing.totalUnits += t.jumlah || 1;
-      existing.latestPrice = t.exitPrice || t.entryPrice;
-      existing.totalValue += t.nilaiAset || t.nominalIdr;
+      existing.totalUnits += units;
+      existing.weightedEntryPriceSum += t.entryPrice * units;
+      if (t.exitPrice > 0) {
+        existing.latestPrice = t.exitPrice;
+      } else if (existing.latestPrice === 0) {
+        existing.latestPrice = t.entryPrice;
+      }
+      existing.totalValue += t.nilaiAset || (t.nominalIdr + t.labaBersih);
       assetMap.set(asset, existing);
     });
 
     return Array.from(assetMap.entries()).map(([asset, data]) => {
-      // Weighted average buy price
-      const avgBuy = data.totalUnits > 0 ? data.totalNominal / data.totalUnits : 100;
-      const priceNow = data.latestPrice;
+      const avgBuy = data.totalUnits > 0 ? data.weightedEntryPriceSum / data.totalUnits : 0;
+      const priceNow = data.latestPrice || avgBuy;
       const pnlPercent = avgBuy > 0 ? ((priceNow - avgBuy) / avgBuy) * 100 : 0;
 
       return {
         asset,
-        avgBuy: Number(avgBuy.toFixed(1)),
-        priceNow: Number(priceNow.toFixed(1)),
+        avgBuy: Number(avgBuy.toFixed(2)),
+        priceNow: Number(priceNow.toFixed(2)),
         pnlPercent: Number(pnlPercent.toFixed(2)),
-        valueTotalIdr: data.totalValue
+        valueTotalIdr: Math.round(data.totalValue)
       };
     });
   }, [summaries, trades]);
 
   const grandTotalValue = React.useMemo(() => {
-    return activeItems.reduce((acc, item) => acc + item.valueTotalIdr, 0);
+    return activeItems.reduce((acc, item) => acc + (Number(item.valueTotalIdr) || 0), 0);
   }, [activeItems]);
 
   const formatPrice = (asset: string, price: number) => {
     if (!price || price === 0) return '—';
-    if (asset === 'GOLD') {
+    const up = asset.toUpperCase();
+    if (up === 'GOLD' || up.includes('EMAS') || price >= 100000) {
       return formatRupiah(price);
     }
     return `$${price.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}`;
@@ -92,7 +105,7 @@ export const ActiveAssetsSummaryTable: React.FC<ActiveAssetsSummaryTableProps> =
               Ringkasan Aset Portofolio Aktif (Floating)
             </h3>
             <span className={`text-[11px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Tabel Rekapitulasi Kolom P~S Google Sheet
+              Tabel Rekapitulasi Kolom P~T Google Sheet
             </span>
           </div>
         </div>
@@ -201,7 +214,7 @@ export const ActiveAssetsSummaryTable: React.FC<ActiveAssetsSummaryTableProps> =
               <td colSpan={4} className={`py-4 px-4 font-black uppercase tracking-wider text-xs ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
-                GRAND TOTAL NILAI ASET
+                GRAND TOTAL NILAI ASET AKTIF
               </td>
               <td className={`py-4 px-4 text-right font-black text-base sm:text-lg font-mono ${
                 isDark ? 'text-emerald-400' : 'text-emerald-600'

@@ -20,7 +20,7 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
   ...props
 }) => {
   const specular = settings ? settings.specularIntensity / 100 : 0.9;
-  const isDark = settings?.themeMode === 'dark' || settings?.themeMode === 'midnight';
+  const isDark = settings?.themeMode === 'dark';
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (variant === 'danger') {

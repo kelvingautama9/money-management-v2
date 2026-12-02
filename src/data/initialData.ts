@@ -120,13 +120,13 @@ export function calculateMonthlyDCA(transactions: Transaction[] = [], monthName 
 }
 
 export const DEFAULT_GLASS_SETTINGS: GlassSettings = {
-  blur: 24,
-  translucency: 75,
-  darkTint: 10,
-  specularIntensity: 90,
+  blur: 0,
+  translucency: 100,
+  darkTint: 0,
+  specularIntensity: 0,
   tilt3d: false,
   activePreset: 'ios26',
-  themeMode: 'light'
+  themeMode: 'beige'
 };
 
 export const AVAILABLE_CATEGORIES = [
