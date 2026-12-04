@@ -725,49 +725,22 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
   };
 
   return (
-    <div className="w-full flex flex-col gap-3">
-      {/* Top Row: Clean Metric + Symmetrical Mode Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-baseline flex-wrap gap-2">
-          <span
-            className={`text-xl sm:text-2xl font-black font-mono tracking-tight tabular-nums ${
-              isDark ? 'text-white' : 'text-slate-900'
-            }`}
-          >
-            {displayMoney(displayMainValue)}
-          </span>
+    <div className="w-full flex flex-col gap-3 pt-1">
+      {/* Uncontained Chart Header Row: TREND KEKAYAAN + Mode Controls */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-70">
+          Trend Kekayaan
+        </span>
 
-          {hasComparison && (
-            <span
-              className={`inline-flex items-center gap-1 text-xs font-bold font-mono px-2 py-0.5 rounded-md border ${
-                changePct >= 0
-                  ? isDark
-                    ? 'bg-emerald-950/60 border-emerald-800 text-emerald-300'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  : isDark
-                  ? 'bg-rose-950/60 border-rose-800 text-rose-300'
-                  : 'bg-rose-50 border-rose-200 text-rose-700'
-              }`}
-            >
-              {changePct >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-              <span>{changePct >= 0 ? `+${changePct}%` : `${changePct}%`}</span>
-              <span className="opacity-70 font-normal text-[10px]">
-                ({prevMonthLabel}→{activeMonthLabel})
-              </span>
-            </span>
-          )}
-        </div>
-
-        {/* Symmetrical Controls Row (Always 1 clean row, equal height) */}
-        <div className="flex items-center gap-1.5 w-full sm:w-auto">
+        <div className="flex items-center gap-1.5">
           <div
-            className={`flex-1 sm:flex-initial grid grid-cols-2 p-0.5 rounded-lg border ${
+            className={`grid grid-cols-2 p-0.5 rounded-lg border ${
               isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-stone-100 border-stone-200/90'
             }`}
           >
             <button
               onClick={() => setChartMode('networth')}
-              className={`text-[11px] font-bold px-3 py-1 rounded-md transition-colors cursor-pointer text-center ${
+              className={`text-[11px] font-bold px-2.5 py-1 rounded-md transition-colors cursor-pointer text-center ${
                 chartMode === 'networth'
                   ? isDark
                     ? 'bg-[#131822] text-white shadow-2xs border border-[#2e3a4f]'
@@ -781,7 +754,7 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
             </button>
             <button
               onClick={() => setChartMode('cashflow')}
-              className={`text-[11px] font-bold px-3 py-1 rounded-md transition-colors cursor-pointer text-center ${
+              className={`text-[11px] font-bold px-2.5 py-1 rounded-md transition-colors cursor-pointer text-center ${
                 chartMode === 'cashflow'
                   ? isDark
                     ? 'bg-[#131822] text-white shadow-2xs border border-[#2e3a4f]'
@@ -798,11 +771,11 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
           {chartMode === 'networth' && (
             <button
               onClick={() => setShowComponentLines((prev) => !prev)}
-              className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+              className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 showComponentLines
                   ? isDark
-                    ? 'bg-sky-950/60 border-sky-700 text-sky-300'
-                    : 'bg-sky-50 border-sky-200 text-sky-700'
+                    ? 'bg-blue-950/60 border-blue-700 text-blue-300'
+                    : 'bg-blue-50 border-blue-200 text-blue-700'
                   : isDark
                   ? 'bg-[#1a2130] border-[#2e3a4f] text-slate-400'
                   : 'bg-stone-100 border-stone-200 text-slate-600'
@@ -812,77 +785,14 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
               Rincian
             </button>
           )}
-
-          <button
-            onClick={() => setSortOrderMode((prev) => (prev === 'calendar' ? 'sheet_order' : 'calendar'))}
-            className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
-              isDark
-                ? 'bg-[#1a2130] hover:bg-[#232c3d] border-[#2e3a4f] text-slate-300'
-                : 'bg-stone-100 hover:bg-stone-200/80 border-stone-200 text-slate-700'
-            }`}
-            title="Urutan Sumbu X: Kalender vs Tab Sheet"
-          >
-            {sortOrderMode === 'calendar' ? 'Kalender' : 'Urutan Tab'}
-          </button>
         </div>
       </div>
 
-      {/* Symmetrical 3-Column Breakdown Strip (Identical height & alignment on Mobile & Desktop) */}
-      <div className="grid grid-cols-3 gap-2">
-        <div
-          className={`p-2 rounded-lg border flex flex-col justify-between ${
-            isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-[#faf7f2] border-[#e6dfd1]'
-          }`}
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-            <span className="text-[10px] font-bold uppercase opacity-65 truncate">
-              {chartMode === 'networth' ? 'Kas & Rekening' : 'Pemasukan'}
-            </span>
-          </div>
-          <span className="text-xs font-extrabold font-mono tabular-nums mt-1 truncate">
-            {displayMoney(chartMode === 'networth' ? cashStandbyDanaDarurat : totalPemasukan)}
-          </span>
-        </div>
-
-        <div
-          className={`p-2 rounded-lg border flex flex-col justify-between ${
-            isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-[#faf7f2] border-[#e6dfd1]'
-          }`}
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
-            <span className="text-[10px] font-bold uppercase opacity-65 truncate">
-              {chartMode === 'networth' ? `Investasi (${secondaryRatioPct}%)` : 'Pengeluaran'}
-            </span>
-          </div>
-          <span className="text-xs font-extrabold font-mono tabular-nums mt-1 truncate">
-            {displayMoney(chartMode === 'networth' ? totalInvestment : totalPengeluaran)}
-          </span>
-        </div>
-
-        <div
-          className={`p-2 rounded-lg border flex flex-col justify-between ${
-            isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-[#faf7f2] border-[#e6dfd1]'
-          }`}
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
-            <span className="text-[10px] font-bold uppercase opacity-65 truncate">
-              Rentang Min–Max
-            </span>
-          </div>
-          <span className="text-xs font-extrabold font-mono tabular-nums mt-1 truncate">
-            {formatCondensedRupiah(lowValue)} – {formatCondensedRupiah(highValue)}
-          </span>
-        </div>
-      </div>
-
-      {/* Chart Area (Full-width responsive on Mobile & Desktop) */}
+      {/* Chart Area (Full-width responsive, no outer container) */}
       {chartPoints.length > 0 ? (
         <ChartContainer
           config={chartConfig}
-          className="h-56 sm:h-68 w-full !aspect-auto [&_.recharts-curve.recharts-tooltip-cursor]:stroke-initial"
+          className="h-56 sm:h-64 w-full !aspect-auto [&_.recharts-curve.recharts-tooltip-cursor]:stroke-initial"
         >
           <ComposedChart
             data={chartPoints}

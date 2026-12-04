@@ -2315,15 +2315,6 @@ export default function App() {
                     />
                   )}
                 </div>
-
-                {/* Compact Footer */}
-                <footer className="pt-4 pb-4 border-t border-black/10 dark:border-white/10 text-center text-[11px] opacity-70 flex flex-col sm:flex-row items-center justify-between gap-2">
-                  <p>© 2026 Kelvin Gautama • Financial Workbench</p>
-                  <p className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    Google Sheets Connected • Auto-Refresh 30s ({lastAutoSyncTime})
-                  </p>
-                </footer>
               </main>
             </div>
           </div>

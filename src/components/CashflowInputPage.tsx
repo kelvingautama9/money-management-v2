@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { GlassContainer } from './GlassContainer';
-import { GlassButton } from './GlassButton';
 import { ConfirmationModal } from './ConfirmationModal';
+import { BankLogo } from './BankLogo';
 import {
   Transaction,
   GlassSettings,
@@ -14,41 +13,26 @@ import {
 import { formatRupiah } from '../lib/sheetsApi';
 import {
   SHEET_MONTHS,
-  normalizeMonthTitleCase,
-  getCategoryStyle,
-  getAccountStyle,
-  getTypeStyle
+  normalizeMonthTitleCase
 } from '../lib/sheetStyles';
 import { triggerHaptic } from '../lib/haptics';
-import { useSwipeScroll } from '../lib/useSwipeScroll';
 import {
-  PlusCircle,
+  Plus,
   ArrowDownLeft,
   ArrowUpRight,
   ArrowRightLeft,
   CheckCircle2,
-  Calendar,
   Wallet,
-  Zap,
-  Film,
-  Compass,
-  Heart,
-  ShoppingBag,
-  DollarSign,
-  Coffee,
   Send,
   RefreshCw,
-  Clock,
-  ChevronDown,
-  ChevronUp,
   Search,
-  Filter,
   Download,
   Trash2,
   Edit2,
-  ArrowUpDown,
-  ListOrdered,
-  X
+  X,
+  ArrowLeft,
+  ArrowRight,
+  AlertCircle
 } from 'lucide-react';
 
 interface CashflowInputPageProps {
@@ -74,15 +58,14 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   onDeleteTransaction,
   onSyncGoogleSheet,
   isSyncing = false,
-  isGoogleConnected,
-  currentSheetName = 'September',
-  onSelectMonth,
-  availableSheets = []
+  currentSheetName = 'September'
 }) => {
-  // Navigation between Fast Input & Full Mutasi Ledger
-  const [activeTab, setActiveTab] = useState<'input' | 'mutasi'>('input');
+  // Multi-Step Popup Input Berkala State
+  const [isInputPopupOpen, setIsInputPopupOpen] = useState<boolean>(false);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
+  const [wizardError, setWizardError] = useState<string | null>(null);
 
-  // Form state
+  // Form state inside Popup
   const [selectedType, setSelectedType] = useState<TransactionType>('Expense');
   const [selectedCategory, setSelectedCategory] = useState<string>('Jajan');
   const [selectedAccount, setSelectedAccount] = useState<string>('Bank BCA');
@@ -92,20 +75,17 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   const [autoSyncToSheets, setAutoSyncToSheets] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [showRecentStream, setShowRecentStream] = useState<boolean>(true);
 
   // Ledger Filter & Search State
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
   const [filterKategori, setFilterKategori] = useState<string>('all');
-  const [filterAkun, setFilterAkun] = useState<string>('all');
-  const [sortOrder, setSortOrder] = useState<'sheet' | 'newest'>('sheet');
+  const [filterAkun] = useState<string>('all');
+  const [sortOrder] = useState<'sheet' | 'newest'>('sheet');
 
   // Edit & Delete Modals
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [deletingTx, setDeletingTx] = useState<Transaction | null>(null);
-
-  const chipsRef = useSwipeScroll<HTMLDivElement>();
 
   React.useEffect(() => {
     if (currentSheetName) {
@@ -154,12 +134,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
     return list.sort((a, b) => {
       if (sortOrder === 'sheet') {
-        const rowA = a.rowIndex !== undefined ? a.rowIndex : 999999;
-        const rowB = b.rowIndex !== undefined ? b.rowIndex : 999999;
+        const rowA = a.rowIndex ?? 999999;
+        const rowB = b.rowIndex ?? 999999;
         return rowA - rowB;
       } else {
-        const rowA = a.rowIndex !== undefined ? a.rowIndex : 0;
-        const rowB = b.rowIndex !== undefined ? b.rowIndex : 0;
+        const rowA = a.rowIndex ?? 0;
+        const rowB = b.rowIndex ?? 0;
         return rowB - rowA;
       }
     });
@@ -171,29 +151,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
     triggerHaptic('light');
     const current = parseFloat(nominal.replace(/[^0-9.-]/g, '')) || 0;
     setNominal((current + val).toString());
-  };
-
-  const getCategoryIcon = (kat: string) => {
-    switch (kat) {
-      case 'Salary':
-        return <DollarSign className="w-4 h-4 text-emerald-400" />;
-      case 'Listrik':
-        return <Zap className="w-4 h-4 text-amber-400" />;
-      case 'Entertainment':
-        return <Film className="w-4 h-4 text-purple-400" />;
-      case 'Transport':
-        return <Compass className="w-4 h-4 text-cyan-400" />;
-      case 'Dating':
-        return <Heart className="w-4 h-4 text-pink-400" />;
-      case 'Jajan':
-        return <Coffee className="w-4 h-4 text-rose-400" />;
-      case 'Uang Bulanan':
-        return <ShoppingBag className="w-4 h-4 text-blue-400" />;
-      case 'Transfer Internal':
-        return <ArrowRightLeft className="w-4 h-4 text-indigo-400" />;
-      default:
-        return <Wallet className="w-4 h-4 text-slate-400" />;
-    }
+    setWizardError(null);
   };
 
   const handleSelectCategory = (kat: string) => {
@@ -209,12 +167,66 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amount = parseFloat(nominal.replace(/[^0-9.-]/g, ''));
-    if (isNaN(amount) || amount <= 0) {
+  const handleOpenWizard = (initialType?: TransactionType) => {
+    triggerHaptic('medium');
+    if (initialType) {
+      setSelectedType(initialType);
+      if (initialType === 'Income') {
+        setSelectedCategory('Salary');
+        setSelectedAccount('Bank BCA');
+      } else if (initialType === 'Transfer Keluar' || initialType === 'Transfer Masuk') {
+        setSelectedCategory('Transfer Internal');
+      }
+    }
+    setBulan(currentSheetName);
+    setWizardStep(1);
+    setWizardError(null);
+    setIsInputPopupOpen(true);
+  };
+
+  const handleCloseWizard = () => {
+    triggerHaptic('light');
+    setIsInputPopupOpen(false);
+    setWizardError(null);
+  };
+
+  const numericNominal = parseFloat(nominal.replace(/[^0-9.-]/g, '')) || 0;
+
+  const handleNextStep = () => {
+    triggerHaptic('selection');
+    setWizardError(null);
+    if (wizardStep === 1) {
+      setWizardStep(2);
+    } else if (wizardStep === 2) {
+      if (!selectedCategory || !selectedAccount) {
+        setWizardError('Pilih kategori dan rekening terlebih dahulu.');
+        return;
+      }
+      setWizardStep(3);
+    } else if (wizardStep === 3) {
+      if (isNaN(numericNominal) || numericNominal <= 0) {
+        triggerHaptic('warning');
+        setWizardError('Mohon masukkan nominal mutasi lebih dari Rp 0 sebelum lanjut.');
+        return;
+      }
+      setWizardStep(4);
+    }
+  };
+
+  const handlePrevStep = () => {
+    triggerHaptic('selection');
+    setWizardError(null);
+    if (wizardStep === 2) setWizardStep(1);
+    else if (wizardStep === 3) setWizardStep(2);
+    else if (wizardStep === 4) setWizardStep(3);
+  };
+
+  const handleSubmitWizard = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (isNaN(numericNominal) || numericNominal <= 0) {
       triggerHaptic('warning');
-      alert('Mohon masukkan nominal angka yang valid.');
+      setWizardError('Mohon masukkan nominal angka yang valid.');
+      setWizardStep(3);
       return;
     }
 
@@ -226,23 +238,25 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
           kategori: selectedCategory,
           akun: selectedAccount,
           tipe: selectedType,
-          jumlah: amount,
-          catatan: catatan || `${selectedCategory} (${selectedAccount})`
+          jumlah: numericNominal,
+          catatan: catatan.trim() || `${selectedCategory} (${selectedAccount})`
         },
         autoSyncToSheets
       );
 
       triggerHaptic('success');
       setSuccessMessage(
-        `Sukses mencatat ${formatRupiah(amount)} ke "${selectedCategory}"!`
+        `Sukses mencatat ${formatRupiah(numericNominal)} ke "${selectedCategory}" (${selectedAccount})!`
       );
 
       setNominal('');
       setCatatan('');
+      setWizardStep(1);
+      setIsInputPopupOpen(false);
       setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
       triggerHaptic('error');
-      alert(`Gagal menyimpan: ${err.message}`);
+      setWizardError(`Gagal menyimpan: ${err.message}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -259,7 +273,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
       setSuccessMessage(`Transaksi "${editingTx.catatan}" berhasil diperbarui!`);
       setTimeout(() => setSuccessMessage(null), 3500);
     } catch (err: any) {
-      alert(`Gagal memperbarui transaksi: ${err.message}`);
+      setSuccessMessage(`Gagal memperbarui transaksi: ${err.message}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -275,17 +289,14 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
       setDeletingTx(null);
       setTimeout(() => setSuccessMessage(null), 3500);
     } catch (err: any) {
-      alert(`Gagal menghapus transaksi: ${err.message}`);
+      setSuccessMessage(`Gagal menghapus transaksi: ${err.message}`);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleExportCSV = () => {
-    if (transactions.length === 0) {
-      alert('Tidak ada transaksi untuk diekspor.');
-      return;
-    }
+    if (transactions.length === 0) return;
     triggerHaptic('medium');
     const headers = ['Row', 'Bulan', 'Kategori', 'Akun', 'Tipe', 'Nominal (Rp)', 'Catatan'];
     const rows = transactions.map((t) => [
@@ -307,412 +318,578 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
     document.body.removeChild(link);
   };
 
-  const recentTransactions = transactions.slice(0, 5);
-  const numericNominal = parseFloat(nominal.replace(/[^0-9.-]/g, '')) || 0;
+  const typeOptions: Array<{
+    id: TransactionType;
+    label: string;
+    subtitle: string;
+    icon: React.ComponentType<{ className?: string }>;
+    accentClass: string;
+    selectedClass: string;
+  }> = [
+    {
+      id: 'Expense',
+      label: 'Pengeluaran',
+      subtitle: 'Belanja, tagihan, makan, transport & kebutuhan',
+      icon: ArrowUpRight,
+      accentClass: 'text-rose-600 dark:text-rose-400',
+      selectedClass: 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+    },
+    {
+      id: 'Income',
+      label: 'Pemasukan',
+      subtitle: 'Gaji, bonus, dividen, atau pemasukan dana baru',
+      icon: ArrowDownLeft,
+      accentClass: 'text-emerald-600 dark:text-emerald-400',
+      selectedClass: 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+    },
+    {
+      id: 'Transfer Keluar',
+      label: 'Transfer Out',
+      subtitle: 'Pindah dana keluar ke rekening atau dompet lain',
+      icon: ArrowRightLeft,
+      accentClass: 'text-amber-600 dark:text-amber-400',
+      selectedClass: 'border-amber-500 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+    },
+    {
+      id: 'Transfer Masuk',
+      label: 'Transfer In',
+      subtitle: 'Terima pindahan dana masuk dari rekening lain',
+      icon: ArrowRightLeft,
+      accentClass: 'text-sky-600 dark:text-sky-400',
+      selectedClass: 'border-sky-500 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+    }
+  ];
+
+  const getTypeLabel = (t: TransactionType) => {
+    if (t === 'Expense') return 'Pengeluaran';
+    if (t === 'Income') return 'Pemasukan';
+    if (t === 'Transfer Keluar') return 'Transfer Out';
+    if (t === 'Transfer Masuk') return 'Transfer In';
+    return t;
+  };
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-2 sm:px-4 py-2 space-y-4">
-      {/* 1. Macro Cashflow Summary Banner */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-        {/* Pemasukan */}
-        <div className={`p-3 sm:p-4 rounded-2xl border text-left transition-all ${
-          isDark ? 'bg-white/[0.04] border-white/10' : 'bg-white border-slate-200 shadow-sm'
-        }`}>
-          <div className="flex items-center gap-1.5 mb-1">
-            <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-              <ArrowDownLeft className="w-3 h-3" />
-            </div>
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Pemasukan
-            </span>
-          </div>
-          <span className={`text-sm sm:text-base font-black truncate block ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
-            {formatRupiah(totalIncome)}
-          </span>
+    <div className="w-full max-w-4xl mx-auto px-2 sm:px-4 py-2 space-y-6">
+      {/* 1. URUTAN PERTAMA: FOKUS INPUT TRANSAKSI & MUTASI (Minimalist Action Header) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-current/10">
+        <div>
+          <h1 className={`text-base sm:text-lg font-extrabold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+            Input Transaksi & Mutasi
+          </h1>
+          <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+            Periode Aktif: <strong className={isLight ? 'text-slate-800' : 'text-slate-200'}>{currentSheetName}</strong> • {transactions.length} baris tercatat
+          </p>
         </div>
 
-        {/* Pengeluaran */}
-        <div className={`p-3 sm:p-4 rounded-2xl border text-left transition-all ${
-          isDark ? 'bg-white/[0.04] border-white/10' : 'bg-white border-slate-200 shadow-sm'
-        }`}>
-          <div className="flex items-center gap-1.5 mb-1">
-            <div className="w-5 h-5 rounded-full bg-red-500/15 text-red-500 flex items-center justify-center shrink-0">
-              <ArrowUpRight className="w-3 h-3" />
-            </div>
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Pengeluaran
-            </span>
-          </div>
-          <span className={`text-sm sm:text-base font-black truncate block ${isDark ? 'text-red-400' : 'text-red-700'}`}>
-            {formatRupiah(totalExpense)}
-          </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleOpenWizard()}
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer shadow-sm"
+          >
+            <Plus className="w-4 h-4 text-white" />
+            <span>Tambah Transaksi</span>
+          </button>
         </div>
-
-        {/* Transfer / Mutasi */}
-        <div className={`p-3 sm:p-4 rounded-2xl border text-left transition-all ${
-          isDark ? 'bg-white/[0.04] border-white/10' : 'bg-white border-slate-200 shadow-sm'
-        }`}>
-          <div className="flex items-center gap-1.5 mb-1">
-            <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-              isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'
-            }`}>
-              <ArrowRightLeft className="w-3 h-3" />
-            </div>
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Mutasi Internal
-            </span>
-          </div>
-          <span className={`text-sm sm:text-base font-black truncate block ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-            {formatRupiah(totalTransfers)}
-          </span>
-        </div>
-
-        {/* Arus Kas Bebas */}
-        <div className={`p-3 sm:p-4 rounded-2xl border text-left transition-all ${
-          isDark ? 'bg-white/[0.04] border-white/10' : 'bg-white border-slate-200 shadow-sm'
-        }`}>
-          <div className="flex items-center gap-1.5 mb-1">
-            <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-              freeCashflow >= 0
-                ? isDark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'
-                : 'bg-red-500/15 text-red-500'
-            }`}>
-              <Wallet className="w-3 h-3" />
-            </div>
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Arus Kas Bersih
-            </span>
-          </div>
-          <span className={`text-sm sm:text-base font-black truncate block ${
-            freeCashflow >= 0
-              ? isDark ? 'text-white' : 'text-slate-900'
-              : isDark ? 'text-red-400' : 'text-red-700'
-          }`}>
-            {formatRupiah(freeCashflow)}
-          </span>
-        </div>
-      </div>
-
-      {/* 2. Top Segmented Tab Switcher (Input Cepat vs Riwayat Mutasi) */}
-      <div className={`p-1.5 rounded-2xl flex items-center gap-1.5 border ${
-        isLight ? 'bg-slate-200/80 border-slate-300' : 'bg-white/[0.05] border-white/10'
-      }`}>
-        <button
-          onClick={() => {
-            triggerHaptic('selection');
-            setActiveTab('input');
-          }}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTab === 'input'
-              ? isLight
-                ? 'bg-white text-slate-900 shadow-md'
-                : 'bg-white/20 text-white shadow-md border border-white/20'
-              : isLight
-              ? 'text-slate-600 hover:text-slate-900'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <PlusCircle className="w-4 h-4 text-emerald-500" />
-          <span>+ Input Transaksi Cepat</span>
-        </button>
-
-        <button
-          onClick={() => {
-            triggerHaptic('selection');
-            setActiveTab('mutasi');
-          }}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTab === 'mutasi'
-              ? isLight
-                ? 'bg-white text-slate-900 shadow-md'
-                : 'bg-white/20 text-white shadow-md border border-white/20'
-              : isLight
-              ? 'text-slate-600 hover:text-slate-900'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <ListOrdered className="w-4 h-4 text-blue-500" />
-          <span>Daftar Mutasi & Riwayat ({transactions.length})</span>
-        </button>
       </div>
 
       {/* Top Banner Alert */}
       {successMessage && (
-        <div className="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-between text-xs text-emerald-200 animate-in fade-in duration-300 shadow-lg">
+        <div className="py-2.5 px-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-300">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="font-medium">{successMessage}</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span className="font-semibold">{successMessage}</span>
           </div>
           <button
             onClick={() => setSuccessMessage(null)}
-            className="text-emerald-300 hover:text-white px-2 py-0.5 rounded-lg hover:bg-emerald-500/20 text-xs"
+            className="opacity-75 hover:opacity-100 px-2 py-0.5 text-xs font-bold cursor-pointer"
           >
             Tutup
           </button>
         </div>
       )}
 
-      {/* TAB 1: FORM INPUT CEPAT */}
-      {activeTab === 'input' && (
-        <div className="space-y-4">
-          {/* 1-CLICK QUICK PRESET TEMPLATES & DATA RECONCILIATION CHECK */}
-          <div className={`p-3.5 rounded-xl border space-y-2.5 ${
-            isDark ? 'bg-[#131822] border-[#263042] text-[#f8fafc]' : 'bg-white border-[#dfd7c6] text-[#1c1917] shadow-2xs'
-          }`}>
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-75">
-                ⚡ 1-Click Preset Cepat (Isi Otomatis Kategori, Akun & Nominal)
-              </span>
-              <span className="text-[10px] font-mono opacity-65">
-                Tekan Enter di kolom nominal/catatan untuk langsung simpan
-              </span>
-            </div>
+      {/* 2. URUTAN KEDUA (DI BAWAH INPUT TRANSAKSI): PEMASUKAN, PENGELUARAN, MUTASI INTERNAL, ARUS KAS BERSIH (Tanpa Box Container) */}
+      <div className="py-3.5 border-b border-current/10 grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-4 sm:gap-x-0 sm:divide-x divide-current/10">
+        {/* Pemasukan */}
+        <div className="sm:pr-4">
+          <div className="flex items-center gap-1.5 mb-1">
+            <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              Pemasukan
+            </span>
+          </div>
+          <span className={`text-sm sm:text-base font-mono font-black truncate block tabular-nums ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+            {formatRupiah(totalIncome)}
+          </span>
+        </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {[
-                { label: 'Makan / Jajan 25K', kat: 'Jajan', acc: 'Bank BCA', amt: 25000, tipe: 'Expense' as TransactionType, note: 'Makan & Jajan Harian' },
-                { label: 'Transport / Bensin 50K', kat: 'Transport', acc: 'Jago-Transport', amt: 50000, tipe: 'Expense' as TransactionType, note: 'Transport & Bensin' },
-                { label: 'Token Listrik 300K', kat: 'Listrik', acc: 'Allo Bank', amt: 300000, tipe: 'Expense' as TransactionType, note: 'Token Listrik Bulanan' },
-                { label: 'Dating / Weekend 150K', kat: 'Dating', acc: 'Blu BCA - Date', amt: 150000, tipe: 'Expense' as TransactionType, note: 'Weekend Date' },
-                { label: 'Entertainment 100K', kat: 'Entertainment', acc: 'Jago-Entertainment', amt: 100000, tipe: 'Expense' as TransactionType, note: 'Hiburan & Langganan' },
-                { label: 'Top-Up Investasi 1 Jt', kat: 'Transfer Internal', acc: 'Investasi', amt: 1000000, tipe: 'Transfer Masuk' as TransactionType, note: 'Top Up DCA Investasi' }
-              ].map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('selection');
-                    setSelectedType(preset.tipe);
-                    setSelectedCategory(preset.kat);
-                    setSelectedAccount(preset.acc);
-                    setNominal(String(preset.amt));
-                    setCatatan(preset.note);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer active:scale-95 ${
-                    isDark
-                      ? 'bg-[#1a2130] hover:bg-[#232c3d] border-[#2e3a4f] text-slate-200'
-                      : 'bg-[#faf7f2] hover:bg-stone-100 border-[#dfd7c6] text-[#1c1917]'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
+        {/* Pengeluaran */}
+        <div className="sm:px-4">
+          <div className="flex items-center gap-1.5 mb-1">
+            <ArrowUpRight className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              Pengeluaran
+            </span>
+          </div>
+          <span className={`text-sm sm:text-base font-mono font-black truncate block tabular-nums ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>
+            {formatRupiah(totalExpense)}
+          </span>
+        </div>
+
+        {/* Mutasi Internal */}
+        <div className="sm:px-4">
+          <div className="flex items-center gap-1.5 mb-1">
+            <ArrowRightLeft className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`} />
+            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              Mutasi Internal
+            </span>
+          </div>
+          <span className={`text-sm sm:text-base font-mono font-black truncate block tabular-nums ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+            {formatRupiah(totalTransfers)}
+          </span>
+        </div>
+
+        {/* Arus Kas Bersih */}
+        <div className="sm:pl-4">
+          <div className="flex items-center gap-1.5 mb-1">
+            <Wallet className={`w-3.5 h-3.5 shrink-0 ${freeCashflow >= 0 ? 'text-blue-500' : 'text-rose-500'}`} />
+            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              Arus Kas Bersih
+            </span>
+          </div>
+          <span
+            className={`text-sm sm:text-base font-mono font-black truncate block tabular-nums ${
+              freeCashflow >= 0
+                ? isDark
+                  ? 'text-white'
+                  : 'text-slate-900'
+                : isDark
+                ? 'text-rose-400'
+                : 'text-rose-700'
+            }`}
+          >
+            {formatRupiah(freeCashflow)}
+          </span>
+        </div>
+      </div>
+
+      {/* 3. URUTAN KETIGA: DAFTAR MUTASI & RIWAYAT TRANSAKSI (Clean Minimalism Tanpa Container, Isi Tetap Sama) */}
+      <div className="space-y-4">
+        {/* Header Toolbar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className={`text-sm sm:text-base font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              Riwayat Mutasi Transaksi
+            </h2>
+            <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+              Total {transactions.length} baris tercatat pada periode {currentSheetName}
+            </p>
           </div>
 
-          <GlassContainer settings={settings} className={`p-4 sm:p-5 relative ${isLight ? 'border-[#dfd7c6]' : ''}`}>
-            <div className={`flex items-center justify-between pb-3 border-b ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#1d4ed8] flex items-center justify-center text-white">
-                  <PlusCircle className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className={`text-sm sm:text-base font-extrabold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                    Input Transaksi & Mutasi
-                  </h2>
-                  <span className={`text-[11px] block ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                    Tab Aktif: <strong className={isLight ? 'text-slate-900 font-bold' : 'text-slate-200'}>{bulan}</strong>
-                  </span>
-                </div>
-              </div>
-            </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              onClick={handleExportCSV}
+              className={`py-1.5 text-xs font-bold flex items-center gap-1.5 transition hover:underline cursor-pointer ${
+                isLight ? 'text-slate-700 hover:text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+              title="Unduh data mutasi sebagai CSV"
+            >
+              <Download className="w-3.5 h-3.5 text-blue-500" />
+              <span>Export CSV</span>
+            </button>
 
-            <form onSubmit={handleSubmit} className="mt-3.5 space-y-3.5">
-              {/* Type Switcher */}
-              <div
-                className={`p-1 rounded-xl grid grid-cols-4 gap-1.5 transition-all border ${
-                  isLight
-                    ? 'bg-[#faf7f2] border-[#dfd7c6]'
-                    : 'bg-[#1a2130] border-[#2e3a4f]'
+            {onSyncGoogleSheet && (
+              <button
+                onClick={() => {
+                  triggerHaptic('light');
+                  onSyncGoogleSheet();
+                }}
+                disabled={isSyncing}
+                className={`py-1.5 text-xs font-bold flex items-center gap-1.5 transition hover:underline disabled:opacity-50 cursor-pointer ${
+                  isLight ? 'text-blue-700 hover:text-blue-900' : 'text-blue-400 hover:text-blue-300'
                 }`}
               >
-                {(
-                  [
-                    {
-                      id: 'Expense',
-                      label: 'Pengeluaran',
-                      icon: ArrowDownLeft,
-                      activeLight: 'bg-rose-600 text-white border-rose-700 shadow-md shadow-rose-600/30',
-                      activeDark: 'bg-rose-600 text-white border-rose-500 shadow-md shadow-rose-600/40',
-                      idleIconLight: 'text-rose-600',
-                      idleIconDark: 'text-rose-400'
-                    },
-                    {
-                      id: 'Income',
-                      label: 'Pemasukan',
-                      icon: ArrowUpRight,
-                      activeLight: 'bg-emerald-600 text-white border-emerald-700 shadow-md shadow-emerald-600/30',
-                      activeDark: 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/40',
-                      idleIconLight: 'text-emerald-600',
-                      idleIconDark: 'text-emerald-400'
-                    },
-                    {
-                      id: 'Transfer Keluar',
-                      label: 'Transfer Out',
-                      icon: ArrowRightLeft,
-                      activeLight: 'bg-slate-800 text-white border-slate-900 shadow-md',
-                      activeDark: 'bg-slate-700 text-white border-slate-600 shadow-md',
-                      idleIconLight: 'text-slate-700',
-                      idleIconDark: 'text-slate-300'
-                    },
-                    {
-                      id: 'Transfer Masuk',
-                      label: 'Transfer In',
-                      icon: ArrowRightLeft,
-                      activeLight: 'bg-sky-600 text-white border-sky-700 shadow-md shadow-sky-600/30',
-                      activeDark: 'bg-sky-600 text-white border-sky-500 shadow-md shadow-sky-600/40',
-                      idleIconLight: 'text-sky-600',
-                      idleIconDark: 'text-sky-400'
-                    }
-                  ] as const
-                ).map((item) => {
-                  const isSelected = selectedType === item.id;
-                  const IconComp = item.icon;
-                  return (
-                    <button
-                      type="button"
-                      key={item.id}
-                      onClick={() => {
-                        triggerHaptic('selection');
-                        setSelectedType(item.id);
-                      }}
-                      className={`flex items-center justify-center gap-1.5 py-2.5 px-1 rounded-xl text-xs transition-all duration-200 cursor-pointer border ${
-                        isSelected
-                          ? isLight
-                            ? `${item.activeLight} font-bold scale-[1.02]`
-                            : `${item.activeDark} font-bold scale-[1.02]`
-                          : isLight
-                          ? 'bg-white/80 hover:bg-white text-slate-700 hover:text-slate-950 border-slate-300/70 font-semibold'
-                          : 'bg-slate-800/40 hover:bg-slate-800/80 text-slate-400 hover:text-slate-200 border-transparent font-medium'
-                      }`}
-                    >
-                      <IconComp
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          isSelected
-                            ? item.id === 'Transfer Keluar' && !isLight
-                              ? 'text-slate-950'
-                              : 'text-white'
-                            : isLight
-                            ? item.idleIconLight
-                            : item.idleIconDark
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                <span>Sync Sheet</span>
+              </button>
+            )}
+          </div>
+        </div>
 
-              {/* Nominal Transaksi */}
-              <div className="py-2 text-center">
-                <span className={`text-[11px] font-bold uppercase tracking-wider block mb-1 ${
-                  isLight ? 'text-slate-700' : 'text-slate-400'
-                }`}>
-                  Nominal Transaksi (Rp)
-                </span>
-                <div className="relative inline-flex items-center justify-center w-full">
-                  <span className={`text-xl sm:text-2xl font-bold mr-2 ${
-                    isLight ? 'text-slate-500' : 'text-slate-400'
-                  }`}>
-                    Rp
-                  </span>
-                  <input
-                    type="number"
-                    required
-                    autoFocus
-                    placeholder="0"
-                    value={nominal}
-                    onChange={(e) => setNominal(e.target.value)}
-                    className={`w-48 sm:w-64 text-center py-1.5 bg-transparent border-b-2 text-3xl sm:text-4xl font-mono font-black outline-none tracking-tight transition ${
-                      isLight
-                        ? 'text-slate-900 border-slate-300 focus:border-blue-600'
-                        : 'text-white border-white/20 focus:border-blue-400'
-                    }`}
-                  />
-                </div>
+        {/* Filter & Search Bar */}
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          {/* Search */}
+          <div className="sm:col-span-2 relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Cari keterangan, kategori, atau akun..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 rounded-xl text-xs liquid-glass-input"
+            />
+          </div>
 
-                {/* Quick Amount Chips */}
-                <div
-                  ref={chipsRef}
-                  className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 mt-2 px-1 justify-start sm:justify-center cursor-grab active:cursor-grabbing"
+          {/* Filter Tipe */}
+          <div>
+            <select
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
+            >
+              <option value="all">Semua Tipe</option>
+              <option value="Expense">Pengeluaran</option>
+              <option value="Income">Pemasukan</option>
+              <option value="Transfer Keluar">Transfer Keluar</option>
+              <option value="Transfer Masuk">Transfer Masuk</option>
+            </select>
+          </div>
+
+          {/* Filter Kategori */}
+          <div>
+            <select
+              value={filterKategori}
+              onChange={(e) => setFilterKategori(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
+            >
+              <option value="all">Semua Kategori</option>
+              {AVAILABLE_CATEGORIES.map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Transaction List (No Outer Container, No Per-Item Box Container, Separated by Clean Divider Lines) */}
+        <div className="divide-y divide-current/10 border-t border-b border-current/10">
+          {filteredTransactions.length === 0 ? (
+            <div className="py-10 text-center space-y-2.5">
+              <p className={`text-xs font-bold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                {transactions.length === 0
+                  ? `Belum ada catatan mutasi di periode ${currentSheetName}`
+                  : 'Tidak ada transaksi yang cocok dengan filter'}
+              </p>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                {transactions.length === 0
+                  ? 'Klik tombol Tambah Transaksi di atas untuk mulai mencatat pengeluaran, pemasukan, atau transfer.'
+                  : 'Coba ubah kata kunci pencarian atau reset filter di atas.'}
+              </p>
+              {transactions.length === 0 && (
+                <button
+                  onClick={() => handleOpenWizard()}
+                  className="mt-1 px-4 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs transition cursor-pointer"
                 >
-                  {quickAmounts.map((amt) => (
-                    <button
-                      type="button"
-                      key={amt}
-                      onClick={() => handleAddQuickAmount(amt)}
-                      className={`shrink-0 px-2.5 py-1 rounded-xl text-xs font-mono border transition active:scale-95 whitespace-nowrap cursor-pointer ${
-                        isLight
-                          ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 font-semibold'
-                          : 'bg-white/[0.06] hover:bg-white/[0.15] text-slate-300 hover:text-white border-white/10'
+                  + Tambah Transaksi
+                </button>
+              )}
+            </div>
+          ) : (
+            filteredTransactions.map((tx) => {
+              const isIncome = tx.tipe === 'Income' || tx.tipe === 'Transfer Masuk';
+              const isExpense = tx.tipe === 'Expense' || tx.tipe === 'Transfer Keluar';
+
+              return (
+                <div
+                  key={tx.id}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors hover:bg-current/[0.02]"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        tx.tipe === 'Income'
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : tx.tipe === 'Expense'
+                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                          : 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
                       }`}
                     >
-                      +{amt >= 1000000 ? `${amt / 1000000}Jt` : `${amt / 1000}K`}
-                    </button>
-                  ))}
-                  {numericNominal > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setNominal('')}
-                      className={`shrink-0 px-2.5 py-1 rounded-xl text-xs border transition whitespace-nowrap cursor-pointer ${
-                        isLight
-                          ? 'bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-300 font-bold'
-                          : 'bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border-rose-500/25'
+                      {tx.tipe === 'Income' ? (
+                        <ArrowDownLeft className="w-4 h-4" />
+                      ) : tx.tipe === 'Expense' ? (
+                        <ArrowUpRight className="w-4 h-4" />
+                      ) : (
+                        <ArrowRightLeft className="w-4 h-4" />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`text-xs font-bold truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                          {tx.catatan || tx.kategori}
+                        </span>
+                        <span className={`text-[11px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                          · {tx.kategori}
+                        </span>
+                        <span className={`text-[11px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                          · {tx.akun}
+                        </span>
+                        {tx.rowIndex && (
+                          <span className="text-[10px] font-mono text-slate-400">
+                            #{tx.rowIndex}
+                          </span>
+                        )}
+                      </div>
+                      <span className={`text-[10px] block mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                        {tx.bulan} • {tx.tipe}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-3 self-end sm:self-center shrink-0">
+                    <span
+                      className={`font-mono font-black text-xs sm:text-sm tracking-tight tabular-nums ${
+                        isIncome
+                          ? isLight
+                            ? 'text-emerald-700'
+                            : 'text-emerald-400'
+                          : isLight
+                          ? 'text-rose-700'
+                          : 'text-rose-400'
                       }`}
                     >
-                      Reset
-                    </button>
-                  )}
+                      {isExpense ? '-' : '+'} {formatRupiah(tx.jumlah)}
+                    </span>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {onEditTransaction && (
+                        <button
+                          onClick={() => {
+                            triggerHaptic('light');
+                            setEditingTx(tx);
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-current/10 text-slate-400 hover:text-current transition cursor-pointer"
+                          title="Edit transaksi"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {onDeleteTransaction && (
+                        <button
+                          onClick={() => {
+                            triggerHaptic('light');
+                            setDeletingTx(tx);
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition cursor-pointer"
+                          title="Hapus transaksi"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* POPUP INPUT BERKALA (4-STEP WIZARD MODAL) */}
+      {isInputPopupOpen && (
+        <div className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div
+            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl relative flex flex-col max-h-[90dvh] overflow-y-auto ${
+              isDark
+                ? 'bg-[#131822] border-[#263042] text-[#f8fafc]'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            {/* Popup Header + Tombol X (Cancel) di Pojok Kanan */}
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-current/10">
+              <div>
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 block">
+                  Langkah {wizardStep} dari 4
+                </span>
+                <h3 className="text-sm sm:text-base font-extrabold tracking-tight">
+                  {wizardStep === 1 && 'Pilih Tipe Mutasi'}
+                  {wizardStep === 2 && 'Pilih Kategori & Rekening'}
+                  {wizardStep === 3 && 'Nominal Mutasi & Catatan'}
+                  {wizardStep === 4 && 'Crosscheck & Simpan Mutasi'}
+                </h3>
               </div>
 
-              {/* Kategori & Akun */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={`text-[11px] font-bold block mb-1 ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
-                    Kategori Pos (Google Sheet)
-                  </label>
-                  <select
-                    value={selectedCategory}
-                    onChange={(e) => handleSelectCategory(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl text-xs liquid-glass-input cursor-pointer"
-                  >
-                    {AVAILABLE_CATEGORIES.map((kat) => (
-                      <option key={kat} value={kat} className="bg-slate-900 text-white">
-                        {kat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <button
+                type="button"
+                onClick={handleCloseWizard}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-current/10 opacity-70 hover:opacity-100 transition cursor-pointer shrink-0"
+                title="Batal & Tutup"
+                aria-label="Tutup popup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-                <div>
-                  <label className={`text-[11px] font-bold block mb-1 ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
-                    Rekening / Dompet (Google Sheet)
-                  </label>
-                  <select
-                    value={selectedAccount}
-                    onChange={(e) => setSelectedAccount(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl text-xs liquid-glass-input cursor-pointer"
-                  >
-                    {AVAILABLE_ACCOUNTS.map((acc) => (
-                      <option key={acc} value={acc} className="bg-slate-900 text-white">
-                        {acc}
-                      </option>
-                    ))}
-                  </select>
+            {/* Step Progress Bar (4 Steps) */}
+            <div className="grid grid-cols-4 gap-1.5 pt-3 pb-2">
+              {[1, 2, 3, 4].map((stepNum) => {
+                const isActive = wizardStep === stepNum;
+                const isPassed = wizardStep > stepNum;
+                return (
+                  <button
+                    key={stepNum}
+                    type="button"
+                    onClick={() => {
+                      if (stepNum < wizardStep) {
+                        setWizardError(null);
+                        setWizardStep(stepNum as 1 | 2 | 3 | 4);
+                      } else if (stepNum === 4 && numericNominal > 0) {
+                        setWizardError(null);
+                        setWizardStep(4);
+                      } else if (stepNum <= 3) {
+                        setWizardError(null);
+                        setWizardStep(stepNum as 1 | 2 | 3);
+                      }
+                    }}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#1d4ed8]'
+                        : isPassed
+                        ? 'bg-emerald-500'
+                        : 'bg-current/15'
+                    }`}
+                    title={`Langkah ${stepNum}`}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Error Alert inside Popup */}
+            {wizardError && (
+              <div className="mt-2 p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span className="font-medium">{wizardError}</span>
+              </div>
+            )}
+
+            {/* STEP 1: PILIH TIPE MUTASI (PENGELUARAN - PEMASUKAN - TRANSFER OUT - TRANSFER IN) */}
+            {wizardStep === 1 && (
+              <div className="py-4 space-y-2.5">
+                <p className="text-xs opacity-70">
+                  Pilih jenis transaksi/mutasi yang ingin Anda catat pada periode <strong>{bulan}</strong>:
+                </p>
+
+                <div className="divide-y divide-current/10 border-t border-b border-current/10">
+                  {typeOptions.map((opt) => {
+                    const IconComp = opt.icon;
+                    const isSelected = selectedType === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          setSelectedType(opt.id);
+                          if (opt.id === 'Income') {
+                            setSelectedCategory('Salary');
+                            setSelectedAccount('Bank BCA');
+                          } else if (opt.id === 'Transfer Keluar' || opt.id === 'Transfer Masuk') {
+                            setSelectedCategory('Transfer Internal');
+                          } else if (selectedCategory === 'Salary' || selectedCategory === 'Transfer Internal') {
+                            setSelectedCategory('Jajan');
+                          }
+                        }}
+                        className={`w-full py-3 px-2.5 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+                          isSelected ? 'bg-blue-500/10' : 'hover:bg-current/[0.03]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <IconComp className={`w-4 h-4 shrink-0 ${opt.accentClass}`} />
+                          <div className="min-w-0">
+                            <span className="text-xs sm:text-sm font-bold block">{opt.label}</span>
+                            <span className="text-[11px] opacity-65 block truncate">{opt.subtitle}</span>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? 'border-[#1d4ed8] bg-[#1d4ed8]'
+                              : 'border-current/30'
+                          }`}
+                        >
+                          {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+            )}
 
-              {/* Periode & Catatan */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* STEP 2: PILIH KATEGORI & REKENING / DOMPET */}
+            {wizardStep === 2 && (
+              <div className="py-4 space-y-4">
+                {/* Kategori Pos */}
                 <div>
-                  <label className={`text-[11px] font-bold block mb-1 ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
-                    Periode Bulan
+                  <label className="text-[11px] font-bold uppercase tracking-wider opacity-75 block mb-2">
+                    1. Pilih Kategori Pos ({ getTypeLabel(selectedType) })
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {AVAILABLE_CATEGORIES.map((kat) => {
+                      const isSel = selectedCategory === kat;
+                      return (
+                        <button
+                          key={kat}
+                          type="button"
+                          onClick={() => handleSelectCategory(kat)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                            isSel
+                              ? 'bg-[#1d4ed8] text-white border-[#1d4ed8]'
+                              : 'border-current/15 hover:bg-current/5 opacity-85'
+                          }`}
+                        >
+                          {kat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Rekening / Dompet */}
+                <div className="pt-2 border-t border-current/10">
+                  <label className="text-[11px] font-bold uppercase tracking-wider opacity-75 block mb-2">
+                    2. Pilih Rekening / Dompet
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                    {AVAILABLE_ACCOUNTS.map((acc) => {
+                      const isSel = selectedAccount === acc;
+                      return (
+                        <button
+                          key={acc}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            setSelectedAccount(acc);
+                          }}
+                          className={`px-3 py-2 rounded-lg border text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                            isSel
+                              ? 'border-[#1d4ed8] bg-blue-500/10 text-[#1d4ed8] dark:text-blue-300'
+                              : 'border-current/15 hover:bg-current/5'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <BankLogo name={acc} size="sm" />
+                            <span className="truncate">{acc}</span>
+                          </div>
+                          {isSel && <div className="w-2 h-2 rounded-full bg-[#1d4ed8] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Periode Bulan */}
+                <div className="pt-2 border-t border-current/10 flex items-center justify-between gap-3">
+                  <label className="text-xs font-bold opacity-75">
+                    Periode Tab Bulan:
                   </label>
                   <select
                     value={normalizeMonthTitleCase(bulan)}
                     onChange={(e) => setBulan(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl text-xs liquid-glass-input cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold border border-current/20 bg-transparent cursor-pointer"
                   >
                     {SHEET_MONTHS.map((m) => (
                       <option key={m} value={m} className="bg-slate-900 text-white">
@@ -721,371 +898,212 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                     ))}
                   </select>
                 </div>
-                <div className="sm:col-span-2">
-                  <label className={`text-[11px] font-bold block mb-1 ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
-                    Catatan / Keterangan (Opsional)
+              </div>
+            )}
+
+            {/* STEP 3: NOMINAL MUTASI & CATATAN */}
+            {wizardStep === 3 && (
+              <div className="py-4 space-y-4">
+                <div className="flex items-center justify-between text-xs opacity-75 pb-2 border-b border-current/10">
+                  <span>{getTypeLabel(selectedType)} • <strong>{selectedCategory}</strong></span>
+                  <span>Akun: <strong>{selectedAccount}</strong></span>
+                </div>
+
+                {/* Input Nominal */}
+                <div className="text-center py-2">
+                  <label className="text-[11px] font-bold uppercase tracking-wider opacity-70 block mb-1">
+                    Nominal Mutasi (Rp)
+                  </label>
+                  <div className="inline-flex items-center justify-center w-full">
+                    <span className="text-xl font-bold opacity-60 mr-2">Rp</span>
+                    <input
+                      type="number"
+                      autoFocus
+                      placeholder="0"
+                      value={nominal}
+                      onChange={(e) => {
+                        setNominal(e.target.value);
+                        setWizardError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleNextStep();
+                        }
+                      }}
+                      className="w-52 sm:w-64 text-center py-1.5 bg-transparent border-b-2 border-current/20 focus:border-[#1d4ed8] text-3xl sm:text-4xl font-mono font-black outline-none tracking-tight transition"
+                    />
+                  </div>
+                  {numericNominal > 0 && (
+                    <span className="text-xs font-mono font-bold text-[#1d4ed8] dark:text-blue-400 block mt-1.5">
+                      {formatRupiah(numericNominal)}
+                    </span>
+                  )}
+
+                  {/* Quick Amount Chips */}
+                  <div className="flex items-center justify-center gap-1.5 flex-wrap mt-3">
+                    {quickAmounts.map((amt) => (
+                      <button
+                        type="button"
+                        key={amt}
+                        onClick={() => handleAddQuickAmount(amt)}
+                        className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold border border-current/15 hover:bg-current/5 transition active:scale-95 cursor-pointer"
+                      >
+                        +{amt >= 1000000 ? `${amt / 1000000}Jt` : `${amt / 1000}K`}
+                      </button>
+                    ))}
+                    {numericNominal > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setNominal('')}
+                        className="px-2.5 py-1 rounded-lg text-xs font-bold border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Input Catatan */}
+                <div className="pt-2 border-t border-current/10">
+                  <label className="text-xs font-bold block mb-1.5 opacity-80">
+                    Catatan / Keterangan Mutasi
                   </label>
                   <input
                     type="text"
-                    placeholder="Contoh: Makan Siang, Bensin, Kopi, Bayar Listrik..."
+                    placeholder="Contoh: Makan siang, bayar listrik, bensin, gaji..."
                     value={catatan}
                     onChange={(e) => setCatatan(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl text-xs liquid-glass-input"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleNextStep();
+                      }
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl text-xs border border-current/20 bg-transparent outline-none focus:border-[#1d4ed8]"
                   />
                 </div>
               </div>
+            )}
 
-              {/* Submit & Auto-sync */}
-              <div className={`pt-3 border-t space-y-3 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
-                <div className="flex items-center justify-between text-xs">
-                  <label className={`flex items-center gap-2 cursor-pointer select-none ${isLight ? 'text-slate-700 font-medium' : 'text-slate-300'}`}>
-                    <input
-                      type="checkbox"
-                      checked={autoSyncToSheets}
-                      onChange={(e) => setAutoSyncToSheets(e.target.checked)}
-                      className="w-4 h-4 rounded text-blue-500 focus:ring-0 cursor-pointer accent-blue-500"
-                    />
-                    <span className="text-[11px]">Auto-sync baris ke Google Sheets</span>
-                  </label>
+            {/* STEP 4: CROSSCHECK DATA & SAVE */}
+            {wizardStep === 4 && (
+              <div className="py-4 space-y-4">
+                <p className="text-xs opacity-75">
+                  Periksa kembali rincian mutasi di bawah ini. Klik <strong>Back</strong> jika ada data yang ingin direvisi:
+                </p>
 
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('mutasi')}
-                    className={`text-xs underline font-semibold cursor-pointer ${isLight ? 'text-blue-700 hover:text-blue-900' : 'text-blue-400 hover:text-blue-300'}`}
-                  >
-                    Buka Riwayat Mutasi ({transactions.length})
-                  </button>
-                </div>
-
-                <GlassButton
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  disabled={isSubmitting || numericNominal <= 0}
-                  settings={settings}
-                  className="w-full justify-center text-sm font-bold shadow-xl py-3"
-                  icon={
-                    isSubmitting ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )
-                  }
-                >
-                  {isSubmitting
-                    ? 'Menyinkronkan...'
-                    : numericNominal > 0
-                    ? `Simpan ${selectedType} (${formatRupiah(numericNominal)})`
-                    : 'Simpan Transaksi'}
-                </GlassButton>
-              </div>
-            </form>
-          </GlassContainer>
-
-          {/* Quick Recent Activity Stream */}
-          <GlassContainer settings={settings} className={`p-4 ${isLight ? 'border-slate-200' : ''}`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Clock className={`w-4 h-4 ${isLight ? 'text-blue-600' : 'text-blue-400'}`} />
-                <span className={`text-xs font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                  5 Mutasi Terakhir Bulan Ini
-                </span>
-              </div>
-              <button
-                onClick={() => setActiveTab('mutasi')}
-                className={`text-xs font-semibold hover:underline ${isLight ? 'text-blue-700' : 'text-blue-400'}`}
-              >
-                Lihat Semua ({transactions.length}) →
-              </button>
-            </div>
-
-            <div className="space-y-2 mt-3 pt-3 border-t border-white/10">
-              {recentTransactions.length === 0 ? (
-                <div className="text-center py-6 text-xs text-slate-400">
-                  Belum ada transaksi di bulan ini. Masukkan transaksi di form atas untuk memulai.
-                </div>
-              ) : (
-                recentTransactions.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className={`p-2.5 rounded-xl flex items-center justify-between text-xs border ${
-                      isLight ? 'bg-slate-100/90 border-slate-200' : 'bg-white/[0.03] border-white/5'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                        isLight ? 'bg-white border border-slate-200' : 'bg-white/5'
-                      }`}>
-                        {getCategoryIcon(tx.kategori)}
-                      </div>
-                      <div className="min-w-0">
-                        <span className={`font-bold block truncate ${isLight ? 'text-slate-900' : 'text-white font-semibold'}`}>
-                          {tx.catatan || tx.kategori}
-                        </span>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-blue-500/10 text-blue-400 font-medium">
-                            {tx.kategori}
-                          </span>
-                          <span className="text-[9px] text-slate-400">
-                            {tx.akun}
-                          </span>
-                        </div>
-                      </div>
+                <div className="divide-y divide-current/10 border-t border-b border-current/10 text-xs">
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="opacity-70">Tipe Mutasi</span>
+                    <span className="font-bold">{getTypeLabel(selectedType)}</span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="opacity-70">Kategori Pos</span>
+                    <span className="font-bold">{selectedCategory}</span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="opacity-70">Rekening / Dompet</span>
+                    <div className="flex items-center gap-2 font-bold">
+                      <BankLogo name={selectedAccount} size="sm" />
+                      <span>{selectedAccount}</span>
                     </div>
-                    <span
-                      className={`font-mono font-bold shrink-0 ml-2 ${
-                        tx.tipe === 'Income'
-                          ? isLight ? 'text-emerald-700 font-extrabold' : 'text-emerald-400'
-                          : tx.tipe === 'Expense'
-                          ? isLight ? 'text-red-700 font-extrabold' : 'text-red-400'
-                          : isLight ? 'text-slate-800' : 'text-slate-300'
-                      }`}
-                    >
-                      {tx.tipe === 'Expense' ? '-' : '+'}
-                      {formatRupiah(tx.jumlah)}
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="opacity-70">Periode Tab</span>
+                    <span className="font-bold">{normalizeMonthTitleCase(bulan)}</span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="opacity-70">Nominal Mutasi</span>
+                    <span className="text-base font-mono font-black text-[#1d4ed8] dark:text-blue-400">
+                      {formatRupiah(numericNominal)}
                     </span>
                   </div>
-                ))
-              )}
-            </div>
-          </GlassContainer>
-        </div>
-      )}
-
-      {/* TAB 2: DAFTAR MUTASI & RIWAYAT LENGKAP */}
-      {activeTab === 'mutasi' && (
-        <div className="space-y-4">
-          <GlassContainer settings={settings} className={`p-4 sm:p-6 ${isLight ? 'border-slate-200' : ''}`}>
-            {/* Header Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
-              <div>
-                <h3 className={`text-base font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                  Riwayat Mutasi Transaksi
-                </h3>
-                <p className={`text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                  Total {transactions.length} baris tercatat pada periode {currentSheetName}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  onClick={handleExportCSV}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 cursor-pointer ${
-                    isLight
-                      ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
-                      : 'bg-white/10 hover:bg-white/15 border-white/20 text-white'
-                  }`}
-                  title="Unduh data mutasi sebagai CSV"
-                >
-                  <Download className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Export CSV</span>
-                </button>
-
-                {onSyncGoogleSheet && (
-                  <button
-                    onClick={() => {
-                      triggerHaptic('light');
-                      onSyncGoogleSheet();
-                    }}
-                    disabled={isSyncing}
-                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 disabled:opacity-50 cursor-pointer ${
-                      isLight
-                        ? 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-800'
-                        : 'bg-blue-500/20 hover:bg-blue-500/30 border-blue-400/30 text-blue-300'
-                    }`}
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                    <span>Sync Sheet</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Filter & Search Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 my-4">
-              {/* Search */}
-              <div className="sm:col-span-2 relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Cari keterangan, kategori, atau akun..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 rounded-xl text-xs liquid-glass-input"
-                />
-              </div>
-
-              {/* Filter Tipe */}
-              <div>
-                <select
-                  value={filterType}
-                  onChange={(e) => setFilterType(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
-                >
-                  <option value="all">Semua Tipe</option>
-                  <option value="Expense">Pengeluaran</option>
-                  <option value="Income">Pemasukan</option>
-                  <option value="Transfer Keluar">Transfer Keluar</option>
-                  <option value="Transfer Masuk">Transfer Masuk</option>
-                </select>
-              </div>
-
-              {/* Filter Kategori */}
-              <div>
-                <select
-                  value={filterKategori}
-                  onChange={(e) => setFilterKategori(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
-                >
-                  <option value="all">Semua Kategori</option>
-                  {AVAILABLE_CATEGORIES.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Transaction Ledger Table / Cards */}
-            <div className="space-y-2 mt-2">
-              {filteredTransactions.length === 0 ? (
-                <div className="py-12 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mx-auto text-slate-400">
-                    <Search className="w-6 h-6" />
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="opacity-70">Catatan</span>
+                    <span className="font-semibold text-right truncate max-w-[240px]">
+                      {catatan.trim() || `${selectedCategory} (${selectedAccount})`}
+                    </span>
                   </div>
-                  <h4 className="text-sm font-bold text-slate-300">
-                    {transactions.length === 0
-                      ? `Belum ada catatan mutasi di periode ${currentSheetName}`
-                      : 'Tidak ada transaksi yang cocok dengan filter'}
-                  </h4>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    {transactions.length === 0
-                      ? 'Gunakan form input cepat untuk mulai mencatat pengeluaran, pemasukan, atau transfer antar rekening.'
-                      : 'Coba ubah kata kunci pencarian atau reset filter di atas.'}
-                  </p>
-                  {transactions.length === 0 && (
-                    <button
-                      onClick={() => setActiveTab('input')}
-                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md transition"
-                    >
-                      + Input Transaksi Sekarang
-                    </button>
-                  )}
                 </div>
+
+                <label className="flex items-center gap-2 cursor-pointer select-none text-xs pt-1">
+                  <input
+                    type="checkbox"
+                    checked={autoSyncToSheets}
+                    onChange={(e) => setAutoSyncToSheets(e.target.checked)}
+                    className="w-4 h-4 rounded accent-[#1d4ed8] cursor-pointer"
+                  />
+                  <span className="opacity-85">Auto-sync baris ke Google Sheets</span>
+                </label>
+              </div>
+            )}
+
+            {/* Popup Footer: Tombol Back & Next / Save di Setiap Step */}
+            <div className="pt-3 mt-auto border-t border-current/10 flex items-center justify-between gap-2">
+              {wizardStep > 1 ? (
+                <button
+                  type="button"
+                  onClick={handlePrevStep}
+                  className="px-3.5 py-2 rounded-xl border border-current/20 text-xs font-bold flex items-center gap-1.5 hover:bg-current/5 transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
               ) : (
-                filteredTransactions.map((tx) => {
-                  const isIncome = tx.tipe === 'Income' || tx.tipe === 'Transfer Masuk';
-                  const isExpense = tx.tipe === 'Expense' || tx.tipe === 'Transfer Keluar';
+                <button
+                  type="button"
+                  onClick={handleCloseWizard}
+                  className="px-3.5 py-2 rounded-xl border border-current/20 text-xs font-bold opacity-75 hover:opacity-100 transition cursor-pointer"
+                >
+                  Batal
+                </button>
+              )}
 
-                  return (
-                    <div
-                      key={tx.id}
-                      className={`p-3 rounded-2xl border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                        isLight
-                          ? 'bg-slate-50/90 hover:bg-white border-slate-200/90 shadow-xs'
-                          : 'bg-white/[0.04] hover:bg-white/[0.07] border-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
-                            tx.tipe === 'Income'
-                              ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-                              : tx.tipe === 'Expense'
-                              ? 'bg-red-500/15 text-red-500 border-red-500/30'
-                              : 'bg-slate-500/20 text-slate-300 border-slate-500/30'
-                          }`}
-                        >
-                          {tx.tipe === 'Income' ? (
-                            <ArrowDownLeft className="w-4 h-4" />
-                          ) : tx.tipe === 'Expense' ? (
-                            <ArrowUpRight className="w-4 h-4" />
-                          ) : (
-                            <ArrowRightLeft className="w-4 h-4" />
-                          )}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className={`text-xs font-bold truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                              {tx.catatan || tx.kategori}
-                            </span>
-                            {/* Clean unboxed metadata separator */}
-                            <span className={`text-[11px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-                              · {tx.kategori}
-                            </span>
-                            <span className={`text-[11px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                              · {tx.akun}
-                            </span>
-                            {tx.rowIndex && (
-                              <span className="text-[9px] font-mono text-slate-500">
-                                #{tx.rowIndex}
-                              </span>
-                            )}
-                          </div>
-                          <span className={`text-[10px] block mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                            {tx.bulan} • {tx.tipe}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between sm:justify-end gap-3 self-end sm:self-center shrink-0">
-                        <span
-                          className={`font-mono font-black text-sm tracking-tight ${
-                            isIncome
-                              ? isLight ? 'text-emerald-700' : 'text-emerald-400'
-                              : isLight ? 'text-red-700' : 'text-red-400'
-                          }`}
-                        >
-                          {isExpense ? '-' : '+'} {formatRupiah(tx.jumlah)}
-                        </span>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          {onEditTransaction && (
-                            <button
-                              onClick={() => {
-                                triggerHaptic('light');
-                                setEditingTx(tx);
-                              }}
-                              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition cursor-pointer"
-                              title="Edit transaksi"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          {onDeleteTransaction && (
-                            <button
-                              onClick={() => {
-                                triggerHaptic('light');
-                                setDeletingTx(tx);
-                              }}
-                              className="p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition cursor-pointer"
-                              title="Hapus transaksi"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
+              {wizardStep < 4 ? (
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  className="px-5 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+                >
+                  <span>Next</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleSubmitWizard()}
+                  disabled={isSubmitting || numericNominal <= 0}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-sm disabled:opacity-50"
+                >
+                  {isSubmitting ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isSubmitting ? 'Menyimpan...' : 'Save Transaksi'}</span>
+                </button>
               )}
             </div>
-          </GlassContainer>
+          </div>
         </div>
       )}
 
       {/* Edit Transaction Modal */}
       {editingTx && (
-        <div className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-white/20 p-5 text-white shadow-2xl relative">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+        <div className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
+          <div
+            className={`w-full max-w-md rounded-2xl border p-5 shadow-2xl relative ${
+              isDark
+                ? 'bg-[#131822] border-[#263042] text-white'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-current/10">
               <h3 className="text-sm font-bold">Edit Transaksi</h3>
               <button
                 onClick={() => setEditingTx(null)}
-                className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white"
+                className="p-1 rounded-lg hover:bg-current/10 opacity-70 hover:opacity-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1093,7 +1111,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
             <form onSubmit={handleSaveEdit} className="mt-4 space-y-3">
               <div>
-                <label className="text-[11px] text-slate-400 font-bold block mb-1">
+                <label className="text-[11px] opacity-70 font-bold block mb-1">
                   Nominal (Rp)
                 </label>
                 <input
@@ -1107,7 +1125,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-[11px] text-slate-400 font-bold block mb-1">
+                  <label className="text-[11px] opacity-70 font-bold block mb-1">
                     Tipe
                   </label>
                   <select
@@ -1122,7 +1140,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] text-slate-400 font-bold block mb-1">
+                  <label className="text-[11px] opacity-70 font-bold block mb-1">
                     Kategori
                   </label>
                   <select
@@ -1138,7 +1156,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] text-slate-400 font-bold block mb-1">
+                <label className="text-[11px] opacity-70 font-bold block mb-1">
                   Rekening / Dompet
                 </label>
                 <select
@@ -1153,7 +1171,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] text-slate-400 font-bold block mb-1">
+                <label className="text-[11px] opacity-70 font-bold block mb-1">
                   Catatan
                 </label>
                 <input
@@ -1168,14 +1186,14 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingTx(null)}
-                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-semibold hover:bg-white/10"
+                  className="px-3 py-1.5 rounded-xl border border-current/15 text-xs font-semibold hover:bg-current/5 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md transition disabled:opacity-50"
+                  className="px-4 py-1.5 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs shadow-sm transition disabled:opacity-50 cursor-pointer"
                 >
                   {isSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>

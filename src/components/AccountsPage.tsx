@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GlassContainer } from './GlassContainer';
 import { GlassButton } from './GlassButton';
+import { BankLogo } from './BankLogo';
 import { GlassSettings, AccountBalance, Transaction } from '../types';
 import { AVAILABLE_ACCOUNTS } from '../data/initialData';
 import { formatRupiah } from '../lib/sheetsApi';
@@ -227,7 +228,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
         </div>
 
         {accounts.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
+          <GlassContainer settings={settings} className="px-4 sm:px-5 py-1 divide-y divide-current/10">
             {accounts.map((acc) => {
               const isInvestasi = acc.nama.toLowerCase().includes('investasi');
               const percentOfLiquid =
@@ -236,66 +237,78 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
               return (
                 <div
                   key={acc.nama}
-                  className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border transition-all duration-150 flex flex-col justify-between relative group ${
-                    isLight
-                      ? 'bg-slate-50/90 hover:bg-white border-slate-200/90 hover:border-slate-300 shadow-xs'
-                      : 'bg-white/[0.04] hover:bg-white/[0.07] border-white/10 hover:border-white/20'
-                  }`}
+                  className="py-3 sm:py-3.5 flex items-center justify-between gap-3 group"
                 >
-                  <div>
-                    <div className="flex items-start justify-between gap-1 mb-1.5 sm:mb-2">
-                      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                        <div className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl border shrink-0 ${
-                          isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-white/5 border border-white/10'
-                        }`}>
-                          {getAccountIcon(acc.nama)}
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className={`font-bold text-xs sm:text-sm truncate ${isLight ? 'text-slate-900' : 'text-white'}`} title={acc.nama}>{acc.nama}</h4>
-                          <span className={`text-[9px] sm:text-[10px] block truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                            {isInvestasi ? 'Aset Investasi' : 'Operasional'}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <BankLogo name={acc.nama} size="lg" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h4
+                          className={`font-bold text-xs sm:text-sm truncate ${
+                            isLight ? 'text-slate-900' : 'text-white'
+                          }`}
+                          title={acc.nama}
+                        >
+                          {acc.nama}
+                        </h4>
+                        {!isInvestasi && (
+                          <span
+                            className={`text-[10px] font-mono font-bold opacity-65 shrink-0 ${
+                              isLight ? 'text-sky-700' : 'text-sky-300'
+                            }`}
+                          >
+                            {percentOfLiquid}%
                           </span>
-                        </div>
+                        )}
                       </div>
-
-                      <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
-                        <button
-                          onClick={() => handleOpenEdit(acc)}
-                          className={`p-1 rounded-md transition ${isLight ? 'hover:bg-slate-200 text-slate-500 hover:text-slate-800' : 'bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white'}`}
-                          title="Edit Rekening / Wallet"
-                        >
-                          <Pencil className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(acc.nama)}
-                          className={`p-1 rounded-md transition ${isLight ? 'hover:bg-rose-100 text-slate-500 hover:text-rose-600' : 'bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400'}`}
-                          title="Hapus Rekening / Wallet"
-                        >
-                          <Trash2 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="my-1.5 sm:my-2">
-                      <span className={`text-[9px] sm:text-[10px] uppercase font-bold tracking-wider block mb-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                        Saldo Berjalan
-                      </span>
-                      <span className={`text-sm sm:text-lg font-bold font-mono block tracking-tight truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                        {formatRupiah(acc.totalSaldo)}
+                      <span
+                        className={`text-[10px] sm:text-[11px] font-mono block truncate ${
+                          isLight ? 'text-slate-500' : 'text-slate-400'
+                        }`}
+                      >
+                        {isInvestasi ? 'Aset Investasi' : 'Operasional'} • Awal: {formatRupiah(acc.saldoAwal ?? 0)}
                       </span>
                     </div>
                   </div>
 
-                  <div className={`pt-1.5 sm:pt-2 border-t flex items-center justify-between text-[9px] sm:text-[10px] ${
-                    isLight ? 'border-slate-200 text-slate-500' : 'border-white/5 text-slate-400'
-                  }`}>
-                    <span className="truncate">Awal: {formatRupiah(acc.saldoAwal ?? 0)}</span>
-                    {!isInvestasi && <span className={`${isLight ? 'text-sky-700' : 'text-sky-300'} font-medium shrink-0 ml-1`}>{percentOfLiquid}%</span>}
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span
+                      className={`text-xs sm:text-base font-black font-mono tabular-nums ${
+                        isLight ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
+                      {formatRupiah(acc.totalSaldo)}
+                    </span>
+
+                    <div className="flex items-center gap-0.5 shrink-0 opacity-75 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={() => handleOpenEdit(acc)}
+                        className={`p-1 rounded-md transition cursor-pointer ${
+                          isLight
+                            ? 'hover:bg-slate-200 text-slate-500 hover:text-slate-800'
+                            : 'hover:bg-white/15 text-slate-400 hover:text-white'
+                        }`}
+                        title="Edit Rekening / Wallet"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(acc.nama)}
+                        className={`p-1 rounded-md transition cursor-pointer ${
+                          isLight
+                            ? 'hover:bg-rose-100 text-slate-500 hover:text-rose-600'
+                            : 'hover:bg-rose-500/20 text-slate-400 hover:text-rose-400'
+                        }`}
+                        title="Hapus Rekening / Wallet"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
             })}
-          </div>
+          </GlassContainer>
         ) : (
           <div className={`p-8 rounded-2xl border text-center space-y-3 ${
             isLight ? 'bg-white border-slate-200 text-slate-600' : 'bg-white/[0.03] border-white/10 text-slate-400'

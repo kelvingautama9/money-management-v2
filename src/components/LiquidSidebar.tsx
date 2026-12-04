@@ -49,13 +49,11 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
   activePage,
   onSelectPage,
   settings,
-  txCount,
   unmappedCount = 0,
   onOpenReport,
   onOpenCalculator,
   onOpenProjectManager,
   onSelectTheme,
-  user,
   currentSheetName,
   availableSheets = [],
   onSelectMonth,
@@ -67,7 +65,6 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
 }) => {
   const theme = settings.themeMode || 'beige';
   const isDark = theme === 'dark';
-  const [navGroup, setNavGroup] = useState<'all' | 'cashflow' | 'invest'>('all');
   const drawerScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -87,74 +84,45 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
     id: ActivePage;
     label: string;
     sublabel: string;
-    group: 'cashflow' | 'invest';
     icon: React.ElementType;
-    badge?: string;
-    metricTag: string;
   }> = [
     {
       id: 'summary',
-      label: 'Ringkasan Eksekutif',
+      label: 'Summary',
       sublabel: 'Net Worth & Rasio Kas',
-      group: 'cashflow',
-      icon: LayoutDashboard,
-      metricTag: 'HOME'
+      icon: LayoutDashboard
     },
     {
       id: 'cashflow',
-      label: 'Mutasi & Kas',
+      label: 'Input Mutasi',
       sublabel: 'Input Cepat & Riwayat',
-      group: 'cashflow',
-      icon: PlusCircle,
-      badge: txCount > 0 ? `${txCount} tx` : undefined,
-      metricTag: 'MUTASI'
+      icon: PlusCircle
     },
     {
       id: 'budgeting',
-      label: 'Pos Anggaran',
+      label: 'Budgeting',
       sublabel: 'Alokasi & Sisa Plafon',
-      group: 'cashflow',
-      icon: PieChart,
-      metricTag: 'BUDGET'
+      icon: PieChart
     },
     {
       id: 'accounts',
       label: 'Saldo Rekening',
       sublabel: 'Bank, E-Wallet & Transfer',
-      group: 'cashflow',
-      icon: Landmark,
-      metricTag: 'AKUN'
+      icon: Landmark
     },
     {
       id: 'portfolio',
       label: 'Portofolio Aset',
       sublabel: 'Alokasi Aset & Darurat',
-      group: 'invest',
-      icon: TrendingUp,
-      metricTag: 'ASET'
+      icon: TrendingUp
     },
     {
       id: 'investing',
       label: 'Jurnal Trading',
       sublabel: 'Tab INVESTMENT (30s)',
-      group: 'invest',
-      icon: CandlestickChart,
-      metricTag: 'TRADE'
-    },
-    {
-      id: 'calculator',
-      label: 'Kalkulator Pensiun',
-      sublabel: 'Simulasi 4% Rule & FIRE',
-      group: 'invest',
-      icon: Calculator,
-      metricTag: 'FIRE'
+      icon: CandlestickChart
     }
   ];
-
-  const filteredNavItems = navItems.filter((item) => {
-    if (navGroup === 'all') return true;
-    return item.group === navGroup;
-  });
 
   const sidebarSurface =
     theme === 'dark'
@@ -188,38 +156,10 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
   const renderSidebarContent = (inMobileDrawer: boolean = false) => {
     return (
       <div className="w-[256px] h-full flex flex-col justify-between select-none shrink-0">
-        {/* TOP SECTION: Group Segmented Toggle + Primary CTA + Month Sync Bar */}
+        {/* TOP SECTION: Primary CTA + Month Sync Bar */}
         <div className="p-3 space-y-2.5 border-b border-current/10 shrink-0">
-          {/* Segmented Filter Pill (Single unified toggle is in Header ≡, no duplicate < button here) */}
-          <div className="flex items-center gap-1.5">
-            <div className={`flex-1 grid grid-cols-3 p-1 rounded-lg border ${subSurface}`}>
-              {[
-                { id: 'all', label: 'Semua' },
-                { id: 'cashflow', label: 'Arus Kas' },
-                { id: 'invest', label: 'Investasi' }
-              ].map((tab) => {
-                const active = navGroup === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setNavGroup(tab.id as any)}
-                    className={`py-1 px-1.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer text-center truncate ${
-                      active
-                        ? isDark
-                          ? 'bg-[#131822] text-white shadow-2xs border border-[#2e3a4f]'
-                          : 'bg-white text-[#1c1917] shadow-2xs border border-[#dfd7c6]'
-                        : isDark
-                        ? 'text-slate-400 hover:text-slate-200'
-                        : 'text-stone-600 hover:text-stone-900'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {inMobileDrawer && (
+          {inMobileDrawer && (
+            <div className="flex justify-end">
               <button
                 onClick={onCloseMobile}
                 className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer ${
@@ -230,8 +170,8 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
               >
                 <X className="w-3.5 h-3.5" />
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Primary Action Button */}
           <button
@@ -264,7 +204,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
                 >
                   {availableSheets.map((sh) => (
                     <option key={sh} value={sh}>
-                      Tab: {sh}
+                      {sh}
                     </option>
                   ))}
                 </select>
@@ -276,7 +216,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
                       : 'bg-white border-[#dfd7c6] text-[#1c1917]'
                   }`}
                 >
-                  Tab: {currentSheetName}
+                  {currentSheetName}
                 </div>
               )}
             </div>
@@ -319,87 +259,59 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
           </div>
         </div>
 
-        {/* CENTER SECTION: Multi-Page Navigation Cards */}
+        {/* CENTER SECTION: Clean Navigation List (Matching reference sidebar: active item boxed, inactive items clean divider rows) */}
         <div
           ref={inMobileDrawer ? drawerScrollRef : undefined}
-          className="flex-1 overflow-y-auto px-3 py-2.5 space-y-1.5"
+          className="flex-1 overflow-y-auto px-3 py-2.5 divide-y divide-current/10"
         >
-          <div className="flex items-center justify-between px-1 pb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider opacity-65">
-              MENU MULTI-PAGE ({filteredNavItems.length})
-            </span>
-            <span className="text-[10px] font-mono opacity-60">
-              {txCount} baris
-            </span>
-          </div>
-
-          {filteredNavItems.map((item) => {
+          {navItems.map((item) => {
             const isActive = activePage === item.id;
             const Icon = item.icon;
             return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  triggerHaptic('selection');
-                  onSelectPage(item.id);
-                  if (inMobileDrawer) onCloseMobile();
-                }}
-                className={`w-full p-2.5 rounded-lg border text-left transition-colors cursor-pointer flex flex-col gap-0.5 ${cardItemSurface(
-                  isActive
-                )}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Icon
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isActive
-                          ? 'text-[#2563eb]'
-                          : isDark
-                          ? 'text-slate-400'
-                          : 'text-stone-600'
-                      }`}
-                    />
-                    <span className="text-xs font-extrabold tracking-tight truncate">
-                      {item.label}
-                    </span>
-                  </div>
-
-                  <span
-                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+              <div key={item.id} className="py-1 first:pt-0 last:pb-0">
+                <button
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onSelectPage(item.id);
+                    if (inMobileDrawer) onCloseMobile();
+                  }}
+                  className={`w-full px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer flex items-start gap-2.5 ${
+                    isActive
+                      ? isDark
+                        ? 'bg-[#1e2738] border border-[#3b82f6] text-white shadow-2xs'
+                        : 'bg-[#eff6ff]/70 border border-[#2563eb] text-[#0f172a] shadow-2xs'
+                      : isDark
+                      ? 'hover:bg-[#1a2130]/70 border border-transparent text-[#cbd5e1]'
+                      : 'hover:bg-stone-100/70 border border-transparent text-[#1c1917]'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
                       isActive
-                        ? isDark
-                          ? 'bg-blue-950/60 border-blue-700 text-blue-300'
-                          : 'bg-[#dbeafe] border-[#93c5fd] text-[#1e40af]'
-                        : item.badge
-                        ? isDark
-                          ? 'bg-emerald-950/60 border-emerald-800 text-emerald-300'
-                          : 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46]'
+                        ? 'text-[#2563eb]'
                         : isDark
-                        ? 'bg-[#1a2130] border-[#2e3a4f] text-slate-400'
-                        : 'bg-[#faf7f2] border-[#e6dfd1] text-stone-600'
+                        ? 'text-slate-400'
+                        : 'text-stone-600'
                     }`}
-                  >
-                    {item.badge || item.metricTag}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] opacity-70 pl-5.5">
-                  <span className="truncate">{item.sublabel}</span>
-                  {isActive && (
-                    <span className="text-[10px] font-mono font-bold text-[#2563eb] shrink-0">
-                      Aktif
-                    </span>
-                  )}
-                </div>
-              </button>
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-extrabold tracking-tight truncate">
+                      {item.label}
+                    </div>
+                    <div className="text-[11px] opacity-65 truncate mt-0.5">
+                      {item.sublabel}
+                    </div>
+                  </div>
+                </button>
+              </div>
             );
           })}
         </div>
 
-        {/* BOTTOM SECTION: Portfolio Tools, Data Reconciliation Alert, Theme Switcher & Sheet Footer */}
+        {/* BOTTOM SECTION: Portfolio Tools, Data Reconciliation Alert & Theme Switcher */}
         <div className="p-3 border-t border-current/10 space-y-2 shrink-0">
           <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 block px-0.5">
-            PERALATAN & TEMA
+            ALAT BANTU
           </span>
 
           <div className="grid grid-cols-2 gap-1.5">
@@ -493,21 +405,6 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
               })}
             </div>
           )}
-
-          {/* Bottom Sheet Status Strip */}
-          <div className="pt-1.5 border-t border-current/10 flex items-center justify-between text-[11px]">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span
-                className={`w-2 h-2 rounded-full shrink-0 ${
-                  user ? 'bg-[#10b981]' : 'bg-amber-500'
-                }`}
-              />
-              <span className="font-bold truncate">
-                Sheet: {activePage === 'investing' ? 'INVESTMENT' : currentSheetName}
-              </span>
-            </div>
-            <span className="font-mono opacity-65 shrink-0">{txCount} baris</span>
-          </div>
         </div>
       </div>
     );
