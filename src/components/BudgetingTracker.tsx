@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { GlassContainer } from './GlassContainer';
+import { ConfirmationModal } from './ConfirmationModal';
 import { GlassSettings, BudgetCategory } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
@@ -9,6 +10,7 @@ import {
   Compass,
   Heart,
   AlertTriangle,
+  AlertCircle,
   Pencil,
   Plus,
   Trash2,
@@ -23,9 +25,9 @@ interface BudgetingTrackerProps {
   budgets: BudgetCategory[];
   settings: GlassSettings;
   currentSheetName?: string;
-  onEditBudget?: (id: string, updated: Partial<BudgetCategory>) => void;
-  onAddBudget?: (newBudget: BudgetCategory) => void;
-  onDeleteBudget?: (id: string) => void;
+  onEditBudget?: (id: string, updated: Partial<BudgetCategory>) => Promise<void> | void;
+  onAddBudget?: (newBudget: BudgetCategory) => Promise<void> | void;
+  onDeleteBudget?: (id: string) => Promise<void> | void;
   onQuickSpend?: (budgetId: string) => void;
   onOpenApiKeyModal?: () => void;
 }
@@ -40,6 +42,10 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
 }) => {
   const [editingBudget, setEditingBudget] = useState<BudgetCategory | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [deletingBudget, setDeletingBudget] = useState<{ id: string; name: string } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
 
   // Form state
   const [formNama, setFormNama] = useState('');
@@ -100,6 +106,7 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
 
   const handleOpenEdit = (b: BudgetCategory) => {
     triggerHaptic('light');
+    setModalError(null);
     setEditingBudget(b);
     setFormNama(b.nama);
     setFormPlafon((b.budgeting || b.targetBulanan || 0).toString());
@@ -109,6 +116,7 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
 
   const handleOpenAdd = () => {
     triggerHaptic('light');
+    setModalError(null);
     setFormNama('');
     setFormPlafon('500000');
     setFormAkun('Bank BCA');
@@ -116,9 +124,10 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
     setIsAddModalOpen(true);
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBudget) return;
+    setModalError(null);
 
     const plafon = parseFloat(formPlafon.replace(/[^0-9.-]/g, '')) || 0;
     const saldoAwal = parseFloat(formSaldoAwal.replace(/[^0-9.-]/g, '')) || 0;
@@ -126,28 +135,37 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
     const actualSpend = editingBudget.actualSpend || 0;
     const sisa = totalSaldo - actualSpend;
 
-    onEditBudget?.(editingBudget.id, {
-      nama: formNama.trim() || editingBudget.nama,
-      budgeting: plafon,
-      targetBulanan: plafon,
-      akunTerkait: formAkun.trim() || editingBudget.akunTerkait,
-      saldoAwal,
-      totalSaldo,
-      sisa,
-      keterangan: sisa > 0 ? `Sisa: ${formatRupiah(sisa)}` : sisa < 0 ? `Defisit: ${formatRupiah(Math.abs(sisa))}` : 'Anggaran Terserap'
-    });
+    try {
+      setIsSaving(true);
+      await onEditBudget?.(editingBudget.id, {
+        nama: formNama.trim() || editingBudget.nama,
+        budgeting: plafon,
+        targetBulanan: plafon,
+        akunTerkait: formAkun.trim() || editingBudget.akunTerkait,
+        saldoAwal,
+        totalSaldo,
+        sisa,
+        keterangan: sisa > 0 ? `Sisa: ${formatRupiah(sisa)}` : sisa < 0 ? `Defisit: ${formatRupiah(Math.abs(sisa))}` : 'Anggaran Terserap'
+      });
 
-    triggerHaptic('success');
-    setEditingBudget(null);
+      triggerHaptic('success');
+      setEditingBudget(null);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setModalError(err?.message || 'Gagal memperbarui pos budget di Google Sheets.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleSaveAdd = (e: React.FormEvent) => {
+  const handleSaveAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     const plafon = parseFloat(formPlafon.replace(/[^0-9.-]/g, '')) || 0;
     const saldoAwal = parseFloat(formSaldoAwal.replace(/[^0-9.-]/g, '')) || 0;
     const cleanNama = formNama.trim();
     if (!cleanNama) {
-      alert('Masukkan nama pos budgeting.');
+      setModalError('Masukkan nama pos budgeting.');
       return;
     }
 
@@ -165,16 +183,40 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
       akunTerkait: formAkun.trim() || 'Bank BCA'
     };
 
-    onAddBudget?.(newCategory);
-    triggerHaptic('success');
-    setIsAddModalOpen(false);
+    try {
+      setIsSaving(true);
+      await onAddBudget?.(newCategory);
+      triggerHaptic('success');
+      setIsAddModalOpen(false);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setModalError(err?.message || 'Gagal menambah pos budget ke Google Sheets.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDelete = (id: string, name: string) => {
-    if (confirm(`Yakin ingin menghapus pos budgeting "${name}"?`)) {
+    triggerHaptic('light');
+    setPageError(null);
+    setDeletingBudget({ id, name });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingBudget) return;
+    try {
+      setIsSaving(true);
+      setPageError(null);
+      await onDeleteBudget?.(deletingBudget.id);
       triggerHaptic('warning');
-      onDeleteBudget?.(id);
+      setDeletingBudget(null);
       setEditingBudget(null);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setDeletingBudget(null);
+      setPageError(err?.message || 'Gagal menghapus pos budget di Google Sheets.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -205,6 +247,23 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
           <span>Tambah Pos</span>
         </button>
       </div>
+
+      {/* Page Sync Error Alert */}
+      {pageError && (
+        <div className={`p-3 px-4 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+          isLight
+            ? 'bg-rose-50 border-rose-200 text-rose-800'
+            : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+        }`}>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+            <span>{pageError}</span>
+          </div>
+          <button onClick={() => setPageError(null)} className="font-bold opacity-75 hover:opacity-100 cursor-pointer">
+            Tutup
+          </button>
+        </div>
+      )}
 
       {/* Minimalist Alert (Only shown if over budget) */}
       {budgetAdvice.hasAlert && (
@@ -443,6 +502,12 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className={`block mb-1 font-semibold text-xs ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
                   Nama Pos Budget:
@@ -541,13 +606,14 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className={`px-4 py-2 rounded-xl font-bold text-xs shadow-md transition active:scale-95 cursor-pointer ${
+                    disabled={isSaving}
+                    className={`px-4 py-2 rounded-xl font-bold text-xs shadow-md transition active:scale-95 cursor-pointer disabled:opacity-50 ${
                       isLight
                         ? 'bg-slate-900 hover:bg-slate-800 text-white'
                         : 'bg-white hover:bg-slate-100 text-slate-950'
                     }`}
                   >
-                    Simpan
+                    {isSaving ? 'Menyimpan...' : 'Simpan'}
                   </button>
                 </div>
               </div>
@@ -578,6 +644,12 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
             </div>
 
             <form onSubmit={handleSaveAdd} className="space-y-3.5 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className={`block mb-1 font-semibold text-xs ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
                   Nama Pos Budget:
@@ -665,18 +737,34 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className={`px-4 py-2 rounded-xl font-bold text-xs shadow-md transition active:scale-95 cursor-pointer ${
+                  disabled={isSaving}
+                  className={`px-4 py-2 rounded-xl font-bold text-xs shadow-md transition active:scale-95 cursor-pointer disabled:opacity-50 ${
                     isLight
                       ? 'bg-slate-900 hover:bg-slate-800 text-white'
                       : 'bg-white hover:bg-slate-100 text-slate-950'
                   }`}
                 >
-                  Simpan
+                  {isSaving ? 'Menyimpan...' : 'Simpan'}
                 </button>
               </div>
             </form>
           </div>
         </div>
+      )}
+
+      {/* Delete Budget Confirmation Modal */}
+      {deletingBudget && (
+        <ConfirmationModal
+          isOpen={Boolean(deletingBudget)}
+          title="Hapus Pos Budget"
+          message={`Yakin ingin menghapus pos budgeting "${deletingBudget.name}" dari Google Sheet?`}
+          confirmLabel={isSaving ? 'Menghapus...' : 'Hapus'}
+          cancelLabel="Batal"
+          variant="danger"
+          settings={settings}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => !isSaving && setDeletingBudget(null)}
+        />
       )}
     </div>
   );

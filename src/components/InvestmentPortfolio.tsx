@@ -30,6 +30,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { UnifiedMonthlyReportModal } from './UnifiedMonthlyReportModal';
+import { ConfirmationModal } from './ConfirmationModal';
 
 interface InvestmentPortfolioProps {
   assets: InvestmentAsset[];
@@ -55,9 +56,9 @@ interface InvestmentPortfolioProps {
   onRefresh?: () => void;
   onAutoDiscoverProject?: () => void;
   onConnectSpreadsheet?: (idOrUrl: string) => void;
-  onAddAsset?: (asset: InvestmentAsset) => void;
-  onEditAsset?: (oldName: string, asset: InvestmentAsset) => void;
-  onDeleteAsset?: (name: string) => void;
+  onAddAsset?: (asset: InvestmentAsset) => Promise<void> | void;
+  onEditAsset?: (oldName: string, asset: InvestmentAsset) => Promise<void> | void;
+  onDeleteAsset?: (name: string) => Promise<void> | void;
   onOpenSmartAnalysis?: () => void;
   onOpenCalculator?: () => void;
 }
@@ -99,6 +100,10 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<InvestmentAsset | null>(null);
+  const [deletingAssetName, setDeletingAssetName] = useState<string | null>(null);
+  const [isAssetSaving, setIsAssetSaving] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
 
   // Form states
   const [formName, setFormName] = useState('');
@@ -172,6 +177,7 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
 
   const handleOpenAdd = () => {
     triggerHaptic('light');
+    setModalError(null);
     setFormName('');
     setFormValue('');
     setFormDeposit('0');
@@ -181,6 +187,7 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
 
   const handleOpenEdit = (asset: InvestmentAsset) => {
     triggerHaptic('light');
+    setModalError(null);
     setEditingAsset(asset);
     setFormName(asset.nama);
     setFormValue(asset.nilaiAkhirBulan.toString());
@@ -188,13 +195,14 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
     setFormColor(asset.warna || '#38bdf8');
   };
 
-  const handleSaveAdd = (e: React.FormEvent) => {
+  const handleSaveAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     const cleanName = formName.trim();
     const cleanVal = parseFloat(formValue.replace(/[^0-9.-]/g, '')) || 0;
     const cleanDep = parseFloat(formDeposit.replace(/[^0-9.-]/g, '')) || 0;
     if (!cleanName) {
-      alert('Masukkan nama aset atau broker.');
+      setModalError('Masukkan nama aset atau broker.');
       return;
     }
 
@@ -206,19 +214,28 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
       warna: formColor
     };
 
-    onAddAsset?.(newAsset);
-    triggerHaptic('success');
-    setIsAddModalOpen(false);
+    try {
+      setIsAssetSaving(true);
+      await onAddAsset?.(newAsset);
+      triggerHaptic('success');
+      setIsAddModalOpen(false);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setModalError(err?.message || 'Gagal menyimpan aset baru ke Google Sheets.');
+    } finally {
+      setIsAssetSaving(false);
+    }
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAsset) return;
+    setModalError(null);
     const cleanName = formName.trim();
     const cleanVal = parseFloat(formValue.replace(/[^0-9.-]/g, '')) || 0;
     const cleanDep = parseFloat(formDeposit.replace(/[^0-9.-]/g, '')) || 0;
     if (!cleanName) {
-      alert('Masukkan nama aset atau broker.');
+      setModalError('Masukkan nama aset atau broker.');
       return;
     }
 
@@ -230,21 +247,56 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
       warna: formColor
     };
 
-    onEditAsset?.(editingAsset.nama, updatedAsset);
-    triggerHaptic('success');
-    setEditingAsset(null);
+    try {
+      setIsAssetSaving(true);
+      await onEditAsset?.(editingAsset.nama, updatedAsset);
+      triggerHaptic('success');
+      setEditingAsset(null);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setModalError(err?.message || 'Gagal memperbarui aset di Google Sheets.');
+    } finally {
+      setIsAssetSaving(false);
+    }
   };
 
   const handleDelete = (name: string) => {
-    if (confirm(`Yakin ingin menghapus aset/broker "${name}" dari portofolio?`)) {
+    triggerHaptic('light');
+    setPageError(null);
+    setDeletingAssetName(name);
+  };
+
+  const handleConfirmDeleteAsset = async () => {
+    if (!deletingAssetName) return;
+    try {
+      setIsAssetSaving(true);
+      setPageError(null);
+      await onDeleteAsset?.(deletingAssetName);
       triggerHaptic('warning');
-      onDeleteAsset?.(name);
+      setDeletingAssetName(null);
       setEditingAsset(null);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setDeletingAssetName(null);
+      setPageError(err?.message || 'Gagal menghapus aset dari Google Sheets.');
+    } finally {
+      setIsAssetSaving(false);
     }
   };
 
   return (
     <div className="space-y-6">
+      {pageError && (
+        <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-300 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{pageError}</span>
+          </div>
+          <button onClick={() => setPageError(null)} className="font-bold opacity-75 hover:opacity-100 cursor-pointer">
+            Tutup
+          </button>
+        </div>
+      )}
       <GlassContainer settings={settings} className="p-5 sm:p-6">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
@@ -665,6 +717,12 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
             </div>
 
             <form onSubmit={handleSaveAdd} className="space-y-3.5 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-slate-300 block mb-1 font-medium">Nama Broker / Aset:</label>
                 <input
@@ -723,9 +781,10 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs shadow-md transition active:scale-95"
+                  disabled={isAssetSaving}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs shadow-md transition active:scale-95 disabled:opacity-50"
                 >
-                  Simpan Aset Baru
+                  {isAssetSaving ? 'Menyimpan ke Sheet...' : 'Simpan Aset Baru'}
                 </button>
               </div>
             </form>
@@ -751,6 +810,12 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-slate-300 block mb-1 font-medium">Nama Broker / Aset:</label>
                 <input
@@ -814,15 +879,31 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md transition active:scale-95"
+                    disabled={isAssetSaving}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md transition active:scale-95 disabled:opacity-50"
                   >
-                    Perbarui Aset
+                    {isAssetSaving ? 'Menyimpan...' : 'Perbarui Aset'}
                   </button>
                 </div>
               </div>
             </form>
           </div>
         </div>
+      )}
+
+      {/* Delete Asset Confirmation Modal */}
+      {deletingAssetName && (
+        <ConfirmationModal
+          isOpen={Boolean(deletingAssetName)}
+          title="Hapus Aset Portofolio"
+          message={`Yakin ingin menghapus aset "${deletingAssetName}" dari portofolio dan Google Sheets?`}
+          confirmLabel={isAssetSaving ? 'Menghapus...' : 'Hapus'}
+          cancelLabel="Batal"
+          variant="danger"
+          settings={settings}
+          onConfirm={handleConfirmDeleteAsset}
+          onCancel={() => !isAssetSaving && setDeletingAssetName(null)}
+        />
       )}
 
       {/* Secondary Drawer / Card: Simulasi Jangka Panjang (Kalkulator Pensiun & FIRE) */}

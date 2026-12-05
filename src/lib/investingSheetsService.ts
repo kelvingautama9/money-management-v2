@@ -1,5 +1,11 @@
 import { TradeRecord, TradeType, TradeStatus, ActiveAssetSummary } from '../types';
-import { formatSheetRange, fetchSheetValues, fetchPublicSheetGridGviz } from './sheetsApi';
+import {
+  formatSheetRange,
+  fetchSheetValues,
+  fetchPublicSheetGridGviz,
+  SheetsApiError,
+  createSheetsApiError
+} from './sheetsApi';
 
 const ID_MONTH_MAP: Record<string, string> = {
   jan: '01', januari: '01', january: '01',
@@ -361,8 +367,28 @@ export async function ensureInvestingTabExists(
   accessToken: string,
   preferredTitle: string = 'INVESTMENT'
 ): Promise<{ title: string; sheetId?: number }> {
-  const existing = await findInvestingTabName(spreadsheetId, accessToken, preferredTitle).catch(() => null);
-  if (existing) return existing;
+  // Check actual sheet metadata via OAuth first
+  const metaRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!metaRes.ok) {
+    throw await createSheetsApiError(metaRes, 'Gagal memeriksa daftar tab pada Google Sheet.');
+  }
+  const metaJson = await metaRes.json();
+  const sheets = metaJson?.sheets || [];
+  const exactExisting = sheets.find(
+    (s: any) =>
+      (s?.properties?.title || '').toUpperCase().trim() === preferredTitle.toUpperCase().trim() ||
+      (s?.properties?.title || '').toUpperCase().trim() === 'INVESTMENT' ||
+      (s?.properties?.title || '').toUpperCase().trim() === 'INVESTING'
+  );
+  if (exactExisting?.properties?.title) {
+    return {
+      title: exactExisting.properties.title,
+      sheetId: exactExisting.properties.sheetId
+    };
+  }
 
   const targetTitle = preferredTitle;
   const addRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
@@ -388,15 +414,14 @@ export async function ensureInvestingTabExists(
   });
 
   if (!addRes.ok) {
-    const err = await addRes.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `Gagal membuat tab ${targetTitle} di Google Sheet`);
+    throw await createSheetsApiError(addRes, `Gagal membuat tab ${targetTitle} di Google Sheet.`);
   }
 
   const addJson = await addRes.json();
   const sheetId = addJson?.replies?.[0]?.addSheet?.properties?.sheetId;
 
   const safeRange = formatSheetRange(targetTitle, 'A1:N1');
-  await fetch(
+  const headerRes = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(safeRange)}?valueInputOption=USER_ENTERED`,
     {
       method: 'PUT',
@@ -407,6 +432,10 @@ export async function ensureInvestingTabExists(
       body: JSON.stringify({ values: [INVESTING_HEADERS] })
     }
   );
+
+  if (!headerRes.ok) {
+    throw await createSheetsApiError(headerRes, `Gagal menulis header tab ${targetTitle} di Google Sheet.`);
+  }
 
   return { title: targetTitle, sheetId };
 }
@@ -916,77 +945,78 @@ export async function syncActiveAssetToInvestingSheet(
   const safeName = asset.nama.trim().toUpperCase();
   const safeAmount = Math.round(Number(asset.nilaiAkhirBulan) || 0);
 
-  try {
-    const safeRange = formatSheetRange(tabTitle, 'P1:T100');
-    const rows = await fetchSheetValues(spreadsheetId, safeRange, accessToken);
-    let targetRow = -1;
-    let firstEmptyRow = -1;
+  const safeRange = formatSheetRange(tabTitle, 'P1:T200');
+  const rows = await fetchSheetValues(spreadsheetId, safeRange, accessToken, true);
+  let targetRow = -1;
+  let firstEmptyRow = -1;
 
-    if (rows && rows.length > 0) {
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        const cell = (row?.[0] || '').toString().trim().toUpperCase();
-        if (targetOld && cell === targetOld) {
-          targetRow = i + 1;
-          break;
-        }
-        if (!targetOld && safeName && cell === safeName) {
-          targetRow = i + 1;
-          break;
-        }
-        if (!cell && firstEmptyRow === -1 && i > 1) {
-          firstEmptyRow = i + 1;
-        }
+  if (rows && rows.length > 0) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const cell = (row?.[0] || '').toString().trim().toUpperCase();
+      if (targetOld && cell === targetOld) {
+        targetRow = i + 1;
+        break;
+      }
+      if (!targetOld && safeName && cell === safeName) {
+        targetRow = i + 1;
+        break;
+      }
+      if (!cell && firstEmptyRow === -1 && i > 0) {
+        firstEmptyRow = i + 1;
       }
     }
+  }
 
-    if (targetRow > 0) {
-      const updateRange = formatSheetRange(tabTitle, `P${targetRow}:T${targetRow}`);
-      const rowVals = [
-        safeName,
-        asset.avgBuy ?? '',
-        asset.priceNow ?? '',
-        asset.pnlPercent !== undefined ? `${asset.pnlPercent}%` : '',
-        safeAmount
-      ];
-      await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(updateRange)}?valueInputOption=USER_ENTERED`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ values: [rowVals] })
-        }
-      );
-      return { updated: true, rowIndex: targetRow };
-    } else {
-      const appendRow = firstEmptyRow > 0 ? firstEmptyRow : (rows?.length || 2) + 1;
-      const appendRange = formatSheetRange(tabTitle, `P${appendRow}:T${appendRow}`);
-      const rowVals = [
-        safeName,
-        asset.avgBuy ?? 0,
-        asset.priceNow ?? 0,
-        '0%',
-        safeAmount
-      ];
-      await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(appendRange)}?valueInputOption=USER_ENTERED`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ values: [rowVals] })
-        }
-      );
-      return { updated: true, rowIndex: appendRow };
+  if (targetRow > 0) {
+    const updateRange = formatSheetRange(tabTitle, `P${targetRow}:T${targetRow}`);
+    const rowVals = [
+      safeName,
+      asset.avgBuy ?? '',
+      asset.priceNow ?? '',
+      asset.pnlPercent !== undefined ? `${asset.pnlPercent}%` : '',
+      safeAmount
+    ];
+    const putRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(updateRange)}?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ values: [rowVals] })
+      }
+    );
+    if (!putRes.ok) {
+      throw await createSheetsApiError(putRes, `Gagal memperbarui aset "${safeName}" di tab ${tabTitle}.`);
     }
-  } catch (e) {
-    console.warn('Error in syncActiveAssetToInvestingSheet:', e);
-    throw e;
+    return { updated: true, rowIndex: targetRow };
+  } else {
+    const appendRow = firstEmptyRow > 0 ? firstEmptyRow : Math.max(2, (rows?.length || 1) + 1);
+    const appendRange = formatSheetRange(tabTitle, `P${appendRow}:T${appendRow}`);
+    const rowVals = [
+      safeName,
+      asset.avgBuy ?? 0,
+      asset.priceNow ?? 0,
+      '0%',
+      safeAmount
+    ];
+    const putRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(appendRange)}?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ values: [rowVals] })
+      }
+    );
+    if (!putRes.ok) {
+      throw await createSheetsApiError(putRes, `Gagal menambahkan aset "${safeName}" ke tab ${tabTitle}.`);
+    }
+    return { updated: true, rowIndex: appendRow };
   }
 }
 
@@ -1000,36 +1030,75 @@ export async function deleteActiveAssetFromInvestingSheet(
   accessToken: string
 ): Promise<boolean> {
   const targetName = (assetName || '').trim().toUpperCase();
-  try {
-    const safeRange = formatSheetRange(tabTitle, 'P1:T100');
-    const rows = await fetchSheetValues(spreadsheetId, safeRange, accessToken);
-    if (!rows || rows.length === 0) return false;
+  const safeRange = formatSheetRange(tabTitle, 'P1:T200');
+  const rows = await fetchSheetValues(spreadsheetId, safeRange, accessToken, true);
+  if (!rows || rows.length === 0) return false;
 
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const cell = (row?.[0] || '').toString().trim().toUpperCase();
-      if (cell === targetName) {
-        const rowNum = i + 1;
-        const clearRange = formatSheetRange(tabTitle, `P${rowNum}:T${rowNum}`);
-        await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(clearRange)}:clear`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({})
-          }
-        );
-        return true;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const cell = (row?.[0] || '').toString().trim().toUpperCase();
+    if (cell === targetName) {
+      const rowNum = i + 1;
+      const clearRange = formatSheetRange(tabTitle, `P${rowNum}:T${rowNum}`);
+      const clearRes = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(clearRange)}:clear`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({})
+        }
+      );
+      if (!clearRes.ok) {
+        throw await createSheetsApiError(clearRes, `Gagal menghapus aset "${targetName}" dari tab ${tabTitle}.`);
       }
+      return true;
     }
-    return false;
-  } catch (e) {
-    console.warn('Error deleting active asset from sheet:', e);
-    return false;
   }
+  return false;
+}
+
+/**
+ * Resolves exact 1-based rowIndex for a trade record in columns A..N via OAuth.
+ */
+export async function resolveInvestingTradeRowIndex(
+  spreadsheetId: string,
+  tabTitle: string,
+  trade: TradeRecord,
+  accessToken: string
+): Promise<number | null> {
+  const safeRange = formatSheetRange(tabTitle, 'A1:N500');
+  const rows = await fetchSheetValues(spreadsheetId, safeRange, accessToken, true);
+  if (!rows || rows.length === 0) return trade.rowIndex || null;
+
+  const targetAsset = (trade.asset || '').trim().toUpperCase();
+  const targetType = (trade.type || '').trim().toUpperCase();
+  const targetNominal = Math.round(Number(trade.nominalIdr) || 0);
+
+  // 1. Verify provided rowIndex first
+  if (trade.rowIndex && trade.rowIndex >= 2 && trade.rowIndex <= rows.length) {
+    const row = rows[trade.rowIndex - 1] || [];
+    const rType = String(row[0] || '').trim().toUpperCase();
+    const rAsset = String(row[1] || '').trim().toUpperCase();
+    if (rAsset === targetAsset && (!targetType || rType === targetType)) {
+      return trade.rowIndex;
+    }
+  }
+
+  // 2. Scan rows for matching asset + type + nominal
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const row = rows[i] || [];
+    const rType = String(row[0] || '').trim().toUpperCase();
+    const rAsset = String(row[1] || '').trim().toUpperCase();
+    const rNominal = Math.round(parseIndonesianNumber(row[2], { isCurrency: true }));
+    if (rAsset === targetAsset && rType === targetType && Math.abs(rNominal - targetNominal) <= 5) {
+      return i + 1;
+    }
+  }
+
+  return trade.rowIndex || null;
 }
 
 /**
@@ -1044,14 +1113,15 @@ export async function appendInvestingTrade(
   const rowValues = [tradeToRowValues(trade)];
 
   try {
-    const safeRange = formatSheetRange(tabTitle, 'A1:B150');
-    const existing = await fetchSheetValues(spreadsheetId, safeRange, accessToken);
-    let targetRow = (existing?.length || 1) + 1;
+    const safeRange = formatSheetRange(tabTitle, 'A1:B500');
+    const existing = await fetchSheetValues(spreadsheetId, safeRange, accessToken, true);
+    let targetRow = Math.max(2, (existing?.length || 1) + 1);
 
     for (let r = existing.length - 1; r >= 0; r--) {
       const row = existing[r];
-      const val = (row?.[1] || row?.[0] || '').toString().trim().toUpperCase();
-      if (val === 'BUY' || val === 'SELL') {
+      const col0 = (row?.[0] || '').toString().trim().toUpperCase();
+      const col1 = (row?.[1] || '').toString().trim().toUpperCase();
+      if (col0 === 'BUY' || col0 === 'SELL' || col1 === 'BUY' || col1 === 'SELL') {
         targetRow = r + 2; // Place immediately below last BUY/SELL record
         break;
       }
@@ -1073,7 +1143,14 @@ export async function appendInvestingTrade(
     if (putRes.ok) {
       return { rowIndex: targetRow };
     }
+
+    if (putRes.status === 401 || putRes.status === 403) {
+      throw await createSheetsApiError(putRes, 'Gagal menulis transaksi trading ke Google Sheets.');
+    }
   } catch (scanErr) {
+    if (scanErr instanceof SheetsApiError && (scanErr.isAuthError || scanErr.isPermissionError)) {
+      throw scanErr;
+    }
     console.warn('Smart append scan failed, falling back to append API:', scanErr);
   }
 
@@ -1092,8 +1169,7 @@ export async function appendInvestingTrade(
   );
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message || 'Gagal menambahkan trade ke Google Sheets');
+    throw await createSheetsApiError(res, 'Gagal menambahkan trade ke Google Sheets.');
   }
 
   const resJson = await res.json();
@@ -1135,8 +1211,7 @@ export async function updateInvestingTrade(
   );
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message || 'Gagal memperbarui trade di Google Sheets');
+    throw await createSheetsApiError(res, 'Gagal memperbarui trade di Google Sheets.');
   }
 
   return await res.json();
@@ -1178,6 +1253,9 @@ export async function deleteInvestingTrade(
     if (res.ok) {
       return await res.json();
     }
+    if (res.status === 401 || res.status === 403) {
+      throw await createSheetsApiError(res, 'Gagal menghapus baris trade dari Google Sheets.');
+    }
   }
 
   // Fallback: Clear row values
@@ -1195,8 +1273,7 @@ export async function deleteInvestingTrade(
   );
 
   if (!clearRes.ok) {
-    const err = await clearRes.json().catch(() => ({}));
-    throw new Error(err?.error?.message || 'Gagal menghapus baris dari Google Sheets');
+    throw await createSheetsApiError(clearRes, 'Gagal menghapus baris dari Google Sheets.');
   }
 
   return await clearRes.json();

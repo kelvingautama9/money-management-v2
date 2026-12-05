@@ -230,16 +230,77 @@ export const googleSignInRedirect = async (): Promise<void> => {
 };
 
 /**
- * Retrieve active access token (from memory or persistent storage)
+ * Checks synchronously whether a non-expired Google OAuth access token is currently available.
+ */
+export const hasValidAccessToken = (): boolean => {
+  if (cachedAccessToken) {
+    try {
+      const expiry = localStorage.getItem(TOKEN_EXPIRY_KEY);
+      if (expiry && Date.now() > parseInt(expiry, 10)) {
+        cachedAccessToken = null;
+        clearStoredToken();
+        return false;
+      }
+    } catch (e) {}
+    return true;
+  }
+  const stored = getStoredToken();
+  if (stored) {
+    cachedAccessToken = stored;
+    return true;
+  }
+  return false;
+};
+
+/**
+ * Retrieve active access token (from memory or persistent storage), respecting expiry.
  */
 export const getAccessToken = async (): Promise<string | null> => {
-  if (cachedAccessToken) return cachedAccessToken;
+  if (cachedAccessToken) {
+    try {
+      const expiry = localStorage.getItem(TOKEN_EXPIRY_KEY);
+      if (expiry && Date.now() > parseInt(expiry, 10)) {
+        cachedAccessToken = null;
+        clearStoredToken();
+      } else {
+        return cachedAccessToken;
+      }
+    } catch (e) {
+      return cachedAccessToken;
+    }
+  }
   const stored = getStoredToken();
   if (stored) {
     cachedAccessToken = stored;
     return stored;
   }
   return null;
+};
+
+/**
+ * Ensures a valid Google OAuth access token is available before writing to Google Sheets.
+ * If missing or forced to refresh (e.g. after HTTP 401), triggers Google Sign-In popup.
+ */
+export const ensureGoogleWriteToken = async (
+  forceRefresh: boolean = false
+): Promise<{ user?: User; accessToken: string }> => {
+  if (!forceRefresh) {
+    const existing = await getAccessToken();
+    if (existing) {
+      return { accessToken: existing };
+    }
+  } else {
+    cachedAccessToken = null;
+    clearStoredToken();
+  }
+
+  const signInResult = await googleSignIn();
+  if (!signInResult?.accessToken) {
+    throw new Error(
+      'Izin tulis Google Sheets dibutuhkan. Silakan login dengan akun Google yang memiliki akses Editor ke spreadsheet Anda.'
+    );
+  }
+  return signInResult;
 };
 
 /**

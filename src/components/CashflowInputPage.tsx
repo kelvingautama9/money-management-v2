@@ -48,6 +48,7 @@ interface CashflowInputPageProps {
   currentSheetName?: string;
   onSelectMonth?: (month: string) => void;
   availableSheets?: string[];
+  availableAccounts?: string[];
 }
 
 export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
@@ -58,12 +59,19 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   onDeleteTransaction,
   onSyncGoogleSheet,
   isSyncing = false,
-  currentSheetName = 'September'
+  isGoogleConnected,
+  currentSheetName = 'September',
+  availableAccounts
 }) => {
   // Multi-Step Popup Input Berkala State
   const [isInputPopupOpen, setIsInputPopupOpen] = useState<boolean>(false);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
   const [wizardError, setWizardError] = useState<string | null>(null);
+
+  const accountOptions = useMemo(() => {
+    const merged = [...(availableAccounts || []), ...AVAILABLE_ACCOUNTS];
+    return Array.from(new Set(merged.filter(Boolean)));
+  }, [availableAccounts]);
 
   // Form state inside Popup
   const [selectedType, setSelectedType] = useState<TransactionType>('Expense');
@@ -72,9 +80,9 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   const [bulan, setBulan] = useState<string>(currentSheetName);
   const [nominal, setNominal] = useState<string>('');
   const [catatan, setCatatan] = useState<string>('');
-  const [autoSyncToSheets, setAutoSyncToSheets] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Ledger Filter & Search State
   const [searchQuery, setSearchQuery] = useState('');
@@ -85,6 +93,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
   // Edit & Delete Modals
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [deletingTx, setDeletingTx] = useState<Transaction | null>(null);
 
   React.useEffect(() => {
@@ -232,6 +241,8 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
     try {
       setIsSubmitting(true);
+      setWizardError(null);
+      setErrorMessage(null);
       await onAddTransaction(
         {
           bulan: normalizeMonthTitleCase(bulan),
@@ -241,22 +252,22 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
           jumlah: numericNominal,
           catatan: catatan.trim() || `${selectedCategory} (${selectedAccount})`
         },
-        autoSyncToSheets
+        true
       );
 
       triggerHaptic('success');
       setSuccessMessage(
-        `Sukses mencatat ${formatRupiah(numericNominal)} ke "${selectedCategory}" (${selectedAccount})!`
+        `Tersimpan & tersingkron ke Google Sheet: ${formatRupiah(numericNominal)} (${selectedCategory} • ${selectedAccount})`
       );
 
       setNominal('');
       setCatatan('');
       setWizardStep(1);
       setIsInputPopupOpen(false);
-      setTimeout(() => setSuccessMessage(null), 4000);
+      setTimeout(() => setSuccessMessage(null), 4500);
     } catch (err: any) {
       triggerHaptic('error');
-      setWizardError(`Gagal menyimpan: ${err.message}`);
+      setWizardError(err?.message || 'Gagal menyimpan mutasi ke Google Sheets.');
     } finally {
       setIsSubmitting(false);
     }
@@ -267,13 +278,16 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
     if (!editingTx || !onEditTransaction) return;
     try {
       setIsSubmitting(true);
+      setEditError(null);
+      setErrorMessage(null);
       await onEditTransaction(editingTx);
       triggerHaptic('success');
       setEditingTx(null);
-      setSuccessMessage(`Transaksi "${editingTx.catatan}" berhasil diperbarui!`);
-      setTimeout(() => setSuccessMessage(null), 3500);
+      setSuccessMessage(`Transaksi "${editingTx.catatan || editingTx.kategori}" berhasil diperbarui di Google Sheet!`);
+      setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
-      setSuccessMessage(`Gagal memperbarui transaksi: ${err.message}`);
+      triggerHaptic('error');
+      setEditError(err?.message || 'Gagal memperbarui transaksi di Google Sheets.');
     } finally {
       setIsSubmitting(false);
     }
@@ -283,13 +297,16 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
     if (!deletingTx || !onDeleteTransaction) return;
     try {
       setIsSubmitting(true);
+      setErrorMessage(null);
       await onDeleteTransaction(deletingTx.id);
       triggerHaptic('success');
-      setSuccessMessage(`Transaksi "${deletingTx.catatan}" berhasil dihapus.`);
+      setSuccessMessage(`Transaksi "${deletingTx.catatan || deletingTx.kategori}" berhasil dihapus dari Google Sheet.`);
       setDeletingTx(null);
-      setTimeout(() => setSuccessMessage(null), 3500);
+      setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
-      setSuccessMessage(`Gagal menghapus transaksi: ${err.message}`);
+      triggerHaptic('error');
+      setDeletingTx(null);
+      setErrorMessage(err?.message || 'Gagal menghapus transaksi dari Google Sheets.');
     } finally {
       setIsSubmitting(false);
     }
@@ -403,6 +420,21 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
           <button
             onClick={() => setSuccessMessage(null)}
             className="opacity-75 hover:opacity-100 px-2 py-0.5 text-xs font-bold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="py-2.5 px-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+            <span className="font-semibold">{errorMessage}</span>
+          </div>
+          <button
+            onClick={() => setErrorMessage(null)}
+            className="opacity-75 hover:opacity-100 px-2 py-0.5 text-xs font-bold cursor-pointer shrink-0"
           >
             Tutup
           </button>
@@ -637,6 +669,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                         <button
                           onClick={() => {
                             triggerHaptic('light');
+                            setEditError(null);
                             setEditingTx(tx);
                           }}
                           className="p-1.5 rounded-lg hover:bg-current/10 text-slate-400 hover:text-current transition cursor-pointer"
@@ -803,7 +836,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                     Rekening / Dompet
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
-                    {AVAILABLE_ACCOUNTS.map((acc) => {
+                    {accountOptions.map((acc) => {
                       const isSel = selectedAccount === acc;
                       return (
                         <button
@@ -949,15 +982,16 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 cursor-pointer select-none text-xs pt-0.5">
-                  <input
-                    type="checkbox"
-                    checked={autoSyncToSheets}
-                    onChange={(e) => setAutoSyncToSheets(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[#1d4ed8] cursor-pointer"
-                  />
-                  <span className="opacity-80">Auto-sync baris ke Google Sheets</span>
-                </label>
+                <div className="pt-1 text-[11px] opacity-75 space-y-1">
+                  <p>
+                    Data akan langsung ditulis ke Google Sheets tab <strong>{normalizeMonthTitleCase(bulan)}</strong>.
+                  </p>
+                  {!isGoogleConnected && (
+                    <p className="text-amber-600 dark:text-amber-400 font-medium">
+                      Saat klik Save, jendela login Google akan muncul sekali untuk mengaktifkan izin tulis Google Sheets.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1030,6 +1064,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
             </div>
 
             <form onSubmit={handleSaveEdit} className="mt-4 space-y-3">
+              {editError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span className="font-medium">{editError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-[11px] opacity-70 font-bold block mb-1">
                   Nominal (Rp)
@@ -1084,7 +1124,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                   onChange={(e) => setEditingTx({ ...editingTx, akun: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
                 >
-                  {AVAILABLE_ACCOUNTS.map((a) => (
+                  {accountOptions.map((a) => (
                     <option key={a} value={a}>{a}</option>
                   ))}
                 </select>
@@ -1129,12 +1169,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
           isOpen={Boolean(deletingTx)}
           title="Hapus Transaksi"
           message={`Yakin ingin menghapus catatan mutasi "${deletingTx.catatan || deletingTx.kategori}" sebesar ${formatRupiah(deletingTx.jumlah)}?`}
-          confirmLabel="Hapus"
+          confirmLabel={isSubmitting ? 'Menghapus...' : 'Hapus'}
           cancelLabel="Batal"
           variant="danger"
           settings={settings}
           onConfirm={handleConfirmDelete}
-          onCancel={() => setDeletingTx(null)}
+          onCancel={() => !isSubmitting && setDeletingTx(null)}
         />
       )}
     </div>

@@ -26,6 +26,8 @@ import {
   googleSignIn,
   logout,
   getAccessToken,
+  hasValidAccessToken,
+  ensureGoogleWriteToken,
   setCachedAccessToken,
   getPersistedUser,
   savePersistedUser,
@@ -37,6 +39,7 @@ import {
   appendRowToSheet,
   updateRowInSheet,
   clearRowInSheet,
+  resolveTransactionRowIndex,
   parseCurrencyToNumber,
   formatRupiah,
   getSpreadsheetSheetTitles,
@@ -44,14 +47,19 @@ import {
   parseSheetGridData,
   syncRenameAccountInSheet,
   syncAddAccountToSheet,
+  syncDeleteAccountFromSheet,
   syncAssetToSheet,
+  deleteAssetFromSheet,
   syncBudgetToSheet,
+  syncAddBudgetToSheet,
+  syncDeleteBudgetFromSheet,
   reconcileBudgetMetrics,
   findSpreadsheetByName,
   listUserSpreadsheets,
   batchFetchAllMonthTabs,
   savePersistedSheetLink,
-  getPersistedSheetLink
+  getPersistedSheetLink,
+  SheetsApiError
 } from './lib/sheetsApi';
 import { triggerHaptic } from './lib/haptics';
 
@@ -79,6 +87,7 @@ import {
   appendInvestingTrade,
   updateInvestingTrade,
   deleteInvestingTrade,
+  resolveInvestingTradeRowIndex,
   ensureInvestingTabExists,
   activeSummariesToInvestmentAssets,
   syncActiveAssetToInvestingSheet,
@@ -93,6 +102,7 @@ import {
 // Icons
 import {
   ShieldCheck,
+  AlertCircle,
   LogOut
 } from 'lucide-react';
 
@@ -181,6 +191,7 @@ export default function App() {
     return DEFAULT_MONTH_SHEETS;
   });
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [hasWriteToken, setHasWriteToken] = useState<boolean>(() => hasValidAccessToken());
   const [lastSynced, setLastSynced] = useState<Date | null>(() => {
     return getPersistedUser() || getPersistedSheetLink().id ? new Date() : null;
   });
@@ -347,9 +358,13 @@ export default function App() {
         setUser(authenticatedUser);
         if (token) {
           setCachedAccessToken(token);
+          setHasWriteToken(true);
+        } else {
+          setHasWriteToken(hasValidAccessToken());
         }
       },
       () => {
+        setHasWriteToken(false);
         const persisted = getPersistedUser();
         const savedLink = getPersistedSheetLink();
         if (!persisted && !savedLink.id) {
@@ -617,6 +632,13 @@ export default function App() {
         }
       }
 
+      const startingRow = transactions.find(
+        (t) =>
+          t.akun.toLowerCase() === accName.toLowerCase() &&
+          (t.tipe === 'Saldo Bulan Lalu' || t.kategori.toLowerCase().includes('saldo awal'))
+      );
+      const startingBalance = startingRow ? startingRow.jumlah : 0;
+
       if (sheetBalance !== undefined) {
         const totalSaldo = sheetBalance; // CAN BE NEGATIVE (e.g. BCA minus)
         const accExpenses = transactions
@@ -628,19 +650,13 @@ export default function App() {
             : 0;
         return {
           nama: accName,
+          saldoAwal: startingBalance,
           totalSaldo,
           spendBulanIniPercent: spendPercent
         };
       }
 
       // 2. Otherwise calculate dynamically from month transactions
-      const startingRow = transactions.find(
-        (t) =>
-          t.akun.toLowerCase() === accName.toLowerCase() &&
-          (t.tipe === 'Saldo Bulan Lalu' || t.kategori.toLowerCase().includes('saldo awal'))
-      );
-      const startingBalance = startingRow ? startingRow.jumlah : 0;
-
       const accIncome = transactions
         .filter((t) => t.akun.toLowerCase() === accName.toLowerCase() && t.tipe === 'Income')
         .reduce((sum, t) => sum + t.jumlah, 0);
@@ -668,6 +684,7 @@ export default function App() {
 
       return {
         nama: accName,
+        saldoAwal: startingBalance,
         totalSaldo, // Preserve actual balance (including negative)
         spendBulanIniPercent: spendPercent
       };
@@ -797,7 +814,8 @@ export default function App() {
         };
         setUser(loggedUser);
         savePersistedUser(loggedUser);
-        setSyncNotice(`Tersambung sebagai ${res.user.email} dengan akses Google Sheets.`);
+        setHasWriteToken(Boolean(res.accessToken));
+        setSyncNotice(`Tersambung sebagai ${res.user.email} dengan akses tulis Google Sheets.`);
         triggerHaptic('success');
         setLastSynced(new Date());
 
@@ -861,6 +879,7 @@ export default function App() {
   const handleGoogleLogout = async () => {
     await logout();
     setUser(null);
+    setHasWriteToken(false);
     setTransactions([]);
     setSheetSummaries({});
     setAssets([]);
@@ -965,19 +984,17 @@ export default function App() {
     if (cleanId && !cleanId.startsWith('1x_SheetsID')) {
       try {
         setIsSyncing(true);
-        // Fetch A1:N100 to capture both transaction records and summary metrics
-        const safeRange = formatSheetRange(cleanTarget, 'A1:N100');
+        // Fetch A1:N500 to capture all transaction records and summary metrics
+        const safeRange = formatSheetRange(cleanTarget, 'A1:N500');
         const rows = await fetchSheetValues(cleanId, safeRange, token);
         if (rows && rows.length > 0) {
           const { transactions: parsedRows, summary } = parseSheetGridData(rows, cleanTarget);
 
-          if (parsedRows.length > 0) {
-            setTransactions(parsedRows);
-            markSyncedNow();
-            try {
-              localStorage.setItem(`kelvin_financial_txs_${cleanTarget}`, JSON.stringify(parsedRows));
-            } catch (e) {}
-          }
+          setTransactions(parsedRows);
+          markSyncedNow();
+          try {
+            localStorage.setItem(`kelvin_financial_txs_${cleanTarget}`, JSON.stringify(parsedRows));
+          } catch (e) {}
 
           if (
             summary.totalAset ||
@@ -1168,7 +1185,7 @@ export default function App() {
   const handleConnectDirectSpreadsheet = useCallback(async (idOrUrl: string, title: string = 'INVESTMENT') => {
     const cleanId = extractSpreadsheetId(idOrUrl);
     if (!cleanId) {
-      alert('Masukkan ID atau link Google Spreadsheet yang valid.');
+      setSyncNotice('Gagal: Masukkan ID atau link Google Spreadsheet yang valid.');
       return;
     }
     setSpreadsheetId(cleanId);
@@ -1227,91 +1244,178 @@ export default function App() {
     return false;
   }, [handleRefreshSpreadsheetTabs, handleRefreshInvestingTrades]);
 
-  const handleAddInvestingTrade = async (trade: TradeRecord) => {
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    const token = await getAccessToken();
+  // --- Centralized Sheet-First Write Executor with Auto OAuth & 401 Retry ---
+  const resolveTargetSheetTab = useCallback(
+    (requestedMonth?: string): string => {
+      const cleanReq = (requestedMonth || '').trim();
+      if (!cleanReq) return sheetName;
+      const exact = availableSheets.find((t) => t.toLowerCase() === cleanReq.toLowerCase());
+      return exact || sheetName;
+    },
+    [availableSheets, sheetName]
+  );
 
-    const updated = [trade, ...investingTrades];
-    setInvestingTrades(updated);
-    try {
-      localStorage.setItem('kelvin_financial_investing_trades', JSON.stringify(updated));
-    } catch (e) {}
-
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID')) {
-      try {
-        const res = await appendInvestingTrade(cleanId, investingTabTitle, trade, token);
-        if (res.rowIndex) {
-          trade.rowIndex = res.rowIndex;
-        }
-        triggerHaptic('success');
-        await handleRefreshInvestingTrades(cleanId, true);
-      } catch (e: any) {
-        console.error('Failed to append trade to sheet:', e);
-        throw e;
+  const executeSheetWrite = useCallback(
+    async <T,>(operation: (token: string, cleanId: string) => Promise<T>): Promise<T> => {
+      if (isDevMode) {
+        throw new Error(
+          'Mode Developer (0000) hanya untuk pratinjau. Keluar dari Dev Mode dan hubungkan Google Sheet Anda untuk menyimpan data.'
+        );
       }
+      const cleanId = extractSpreadsheetId(spreadsheetId);
+      if (!cleanId || cleanId.startsWith('1x_SheetsID')) {
+        throw new Error(
+          'Google Spreadsheet belum terhubung. Buka menu Link Sheet terlebih dahulu untuk menautkan spreadsheet Anda.'
+        );
+      }
+
+      const authResult = await ensureGoogleWriteToken(false);
+      if (authResult.user) {
+        const loggedUser: PersistedUser = {
+          uid: authResult.user.uid,
+          email: authResult.user.email,
+          displayName: authResult.user.displayName,
+          photoURL: authResult.user.photoURL,
+          isDevMode: false
+        };
+        setUser(loggedUser);
+        savePersistedUser(loggedUser);
+      }
+      setHasWriteToken(true);
+
+      try {
+        return await operation(authResult.accessToken, cleanId);
+      } catch (err: any) {
+        if (err instanceof SheetsApiError && err.isAuthError) {
+          setHasWriteToken(false);
+          const retryAuth = await ensureGoogleWriteToken(true);
+          if (retryAuth.user) {
+            const loggedUser: PersistedUser = {
+              uid: retryAuth.user.uid,
+              email: retryAuth.user.email,
+              displayName: retryAuth.user.displayName,
+              photoURL: retryAuth.user.photoURL,
+              isDevMode: false
+            };
+            setUser(loggedUser);
+            savePersistedUser(loggedUser);
+          }
+          setHasWriteToken(true);
+          return await operation(retryAuth.accessToken, cleanId);
+        }
+        throw err;
+      }
+    },
+    [isDevMode, spreadsheetId]
+  );
+
+  const handleAddInvestingTrade = async (trade: TradeRecord) => {
+    try {
+      const { res, cleanId } = await executeSheetWrite(async (token, id) => {
+        const appendRes = await appendInvestingTrade(id, investingTabTitle, trade, token);
+        return { res: appendRes, cleanId: id };
+      });
+
+      const savedTrade: TradeRecord = {
+        ...trade,
+        rowIndex: res.rowIndex || trade.rowIndex
+      };
+
+      setInvestingTrades((prev) => {
+        const next = [savedTrade, ...prev];
+        try {
+          localStorage.setItem('kelvin_financial_investing_trades', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+      markSyncedNow();
+      setSyncNotice(`Trade ${savedTrade.asset} berhasil disimpan ke Google Sheet tab ${investingTabTitle}.`);
+      triggerHaptic('success');
+      await handleRefreshInvestingTrades(cleanId, true);
+    } catch (e: any) {
+      console.error('Failed to append trade to sheet:', e);
+      setSyncNotice(`Gagal menyimpan trade ke Google Sheet: ${e?.message || 'Periksa koneksi & izin Editor.'}`);
+      throw e;
     }
   };
 
   const handleEditInvestingTrade = async (trade: TradeRecord) => {
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    const token = await getAccessToken();
-
-    const updated = investingTrades.map((t) => (t.id === trade.id ? trade : t));
-    setInvestingTrades(updated);
     try {
-      localStorage.setItem('kelvin_financial_investing_trades', JSON.stringify(updated));
-    } catch (e) {}
+      const previousTrade = investingTrades.find((t) => t.id === trade.id) || trade;
+      const { resolvedRow, cleanId } = await executeSheetWrite(async (token, id) => {
+        const rowIdx = await resolveInvestingTradeRowIndex(id, investingTabTitle, previousTrade, token);
+        if (!rowIdx) {
+          throw new Error(`Baris trade ${trade.asset} tidak ditemukan di tab ${investingTabTitle}. Silakan Refresh.`);
+        }
+        await updateInvestingTrade(id, investingTabTitle, rowIdx, trade, token);
+        return { resolvedRow: rowIdx, cleanId: id };
+      });
 
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID') && trade.rowIndex) {
-      try {
-        await updateInvestingTrade(cleanId, investingTabTitle, trade.rowIndex, trade, token);
-        triggerHaptic('success');
-        await handleRefreshInvestingTrades(cleanId, true);
-      } catch (e: any) {
-        console.error('Failed to update trade in sheet:', e);
-        throw e;
-      }
+      setInvestingTrades((prev) => {
+        const next = prev.map((t) => (t.id === trade.id ? { ...trade, rowIndex: resolvedRow } : t));
+        try {
+          localStorage.setItem('kelvin_financial_investing_trades', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+      markSyncedNow();
+      setSyncNotice(`Trade ${trade.asset} (baris ${resolvedRow}) berhasil diperbarui di Google Sheet.`);
+      triggerHaptic('success');
+      await handleRefreshInvestingTrades(cleanId, true);
+    } catch (e: any) {
+      console.error('Failed to update trade in sheet:', e);
+      setSyncNotice(`Gagal memperbarui trade di Google Sheet: ${e?.message || 'Periksa izin Editor.'}`);
+      throw e;
     }
   };
 
   const handleDeleteInvestingTrade = async (trade: TradeRecord) => {
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    const token = await getAccessToken();
-
-    const updated = investingTrades.filter((t) => t.id !== trade.id);
-    setInvestingTrades(updated);
     try {
-      localStorage.setItem('kelvin_financial_investing_trades', JSON.stringify(updated));
-    } catch (e) {}
+      const { resolvedRow, cleanId } = await executeSheetWrite(async (token, id) => {
+        const rowIdx = await resolveInvestingTradeRowIndex(id, investingTabTitle, trade, token);
+        if (!rowIdx) {
+          throw new Error(`Baris trade ${trade.asset} tidak ditemukan di tab ${investingTabTitle}. Silakan Refresh.`);
+        }
+        await deleteInvestingTrade(id, investingTabTitle, rowIdx, investingSheetId, token);
+        return { resolvedRow: rowIdx, cleanId: id };
+      });
 
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID') && trade.rowIndex) {
-      try {
-        await deleteInvestingTrade(cleanId, investingTabTitle, trade.rowIndex, investingSheetId, token);
-        triggerHaptic('warning');
-        await handleRefreshInvestingTrades(cleanId, true);
-      } catch (e: any) {
-        console.error('Failed to delete trade in sheet:', e);
-        throw e;
-      }
+      setInvestingTrades((prev) => {
+        const next = prev.filter((t) => t.id !== trade.id);
+        try {
+          localStorage.setItem('kelvin_financial_investing_trades', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+      markSyncedNow();
+      setSyncNotice(`Trade ${trade.asset} (baris ${resolvedRow}) berhasil dihapus dari Google Sheet.`);
+      triggerHaptic('warning');
+      await handleRefreshInvestingTrades(cleanId, true);
+    } catch (e: any) {
+      console.error('Failed to delete trade in sheet:', e);
+      setSyncNotice(`Gagal menghapus trade di Google Sheet: ${e?.message || 'Periksa izin Editor.'}`);
+      throw e;
     }
   };
 
   const handleCreateInvestingTab = async () => {
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    const token = await getAccessToken();
-    if (!token || !cleanId || cleanId.startsWith('1x_SheetsID')) return;
-
     try {
       setIsInvestingSyncing(true);
-      const tabInfo = await ensureInvestingTabExists(cleanId, token, investingTabTitle || 'INVESTMENT');
+      const { tabInfo, cleanId } = await executeSheetWrite(async (token, id) => {
+        const info = await ensureInvestingTabExists(id, token, investingTabTitle || 'INVESTMENT');
+        for (const t of investingTrades) {
+          await appendInvestingTrade(id, info.title, t, token);
+        }
+        return { tabInfo: info, cleanId: id };
+      });
       setInvestingTabTitle(tabInfo.title);
       setInvestingSheetId(tabInfo.sheetId);
-      for (const t of investingTrades) {
-        await appendInvestingTrade(cleanId, tabInfo.title, t, token);
-      }
+      setHasInvestingTab(true);
+      setSyncNotice(`Tab ${tabInfo.title} berhasil dibuat & tersingkron di Google Sheet.`);
       await handleRefreshInvestingTrades(cleanId, false);
     } catch (e: any) {
       console.error('Failed to create investing tab:', e);
+      setSyncNotice(`Gagal membuat tab investasi di Google Sheet: ${e?.message || 'Periksa izin Editor.'}`);
       throw e;
     } finally {
       setIsInvestingSyncing(false);
@@ -1342,16 +1446,14 @@ export default function App() {
 
         // 2. Refresh Active Monthly Sheet silently
         if (sheetName && !sheetName.toUpperCase().includes('INVEST')) {
-          const safeRange = formatSheetRange(sheetName, 'A1:N100');
+          const safeRange = formatSheetRange(sheetName, 'A1:N500');
           const rows = await fetchSheetValues(cleanId, safeRange, token);
           if (rows && rows.length > 0) {
             const { transactions: parsedRows, summary } = parseSheetGridData(rows, sheetName);
-            if (parsedRows.length > 0) {
-              setTransactions(parsedRows);
-              try {
-                localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(parsedRows));
-              } catch (e) {}
-            }
+            setTransactions(parsedRows);
+            try {
+              localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(parsedRows));
+            } catch (e) {}
             if (
               summary.totalAset ||
               summary.totalInvestment ||
@@ -1462,19 +1564,17 @@ export default function App() {
          console.warn('Could not refresh remote sheet titles:', e);
        }
 
-      // 2. Fetch grid data A1:N100 to capture transactions and summary metrics
-      const safeRange = formatSheetRange(activeSheetName, 'A1:N100');
+      // 2. Fetch grid data A1:N500 to capture all transactions and summary metrics
+      const safeRange = formatSheetRange(activeSheetName, 'A1:N500');
       const rows = await fetchSheetValues(cleanId, safeRange, token);
       if (rows && rows.length > 0) {
         const { transactions: parsedRows, summary } = parseSheetGridData(rows, activeSheetName);
 
-        if (parsedRows.length > 0) {
-          setTransactions(parsedRows);
-          markSyncedNow();
-          try {
-            localStorage.setItem(`kelvin_financial_txs_${activeSheetName}`, JSON.stringify(parsedRows));
-          } catch (e) {}
-        }
+        setTransactions(parsedRows);
+        markSyncedNow();
+        try {
+          localStorage.setItem(`kelvin_financial_txs_${activeSheetName}`, JSON.stringify(parsedRows));
+        } catch (e) {}
 
         if (
           summary.totalAset ||
@@ -1612,127 +1712,164 @@ export default function App() {
   };
 
   const handlePushAllToSheet = async () => {
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    if (!cleanId) {
-      alert('Masukkan link atau ID Google Spreadsheet terlebih dahulu.');
-      return;
-    }
-
-    const token = await getAccessToken();
-    if (!token) {
-      alert('Silakan klik "Sign in with Google" untuk memberikan izin.');
+    const newest = transactions[0];
+    if (!newest) {
+      setSyncNotice('Tidak ada transaksi untuk dikirim ke Google Sheets.');
       return;
     }
 
     try {
       setIsSyncing(true);
-      const newest = transactions[0];
-      if (newest) {
-        await appendRowToSheet(cleanId, sheetName, newest, token);
-      }
-      setLastSynced(new Date());
-      setSyncNotice(`Transaksi terbaru berhasil ditambahkan ke baris Google Sheets tab ${sheetName}!`);
+      await executeSheetWrite((token, cleanId) =>
+        appendRowToSheet(cleanId, sheetName, newest, token)
+      );
+      markSyncedNow();
+      setSyncNotice(`Transaksi terbaru berhasil ditambahkan ke Google Sheets tab ${sheetName}!`);
+      await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Push error:', err);
-      alert(`Gagal mengirim data ke Sheets: ${err?.message}`);
+      setSyncNotice(`Gagal mengirim data ke Google Sheet: ${err?.message || 'Periksa izin akun Google Anda.'}`);
     } finally {
       setIsSyncing(false);
     }
   };
 
-  // --- Add Transaction (with optional auto-sync to Sheets) ---
-  const handleAddTransaction = async (newTx: Omit<Transaction, 'id'>, autoSync: boolean = true) => {
-    const createdTx: Transaction = {
+  // --- Add Transaction (Strict Sheet-First: zero phantom local-only writes) ---
+  const handleAddTransaction = async (newTx: Omit<Transaction, 'id'>, _autoSync: boolean = true) => {
+    const targetTab = resolveTargetSheetTab(newTx.bulan);
+    const payloadTx: Omit<Transaction, 'id'> = {
       ...newTx,
-      bulan: newTx.bulan || sheetName,
-      id: `tx-${Date.now()}`
+      bulan: newTx.bulan || targetTab
     };
 
-    const nextTxs = [createdTx, ...transactions];
-    setTransactions(nextTxs);
     try {
-      localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(nextTxs));
-    } catch (e) {}
+      const appendRes = await executeSheetWrite((token, cleanId) =>
+        appendRowToSheet(cleanId, targetTab, payloadTx, token)
+      );
 
-    // Live Google Sheets synchronization
-    if (autoSync) {
-      const token = await getAccessToken();
-      const cleanId = extractSpreadsheetId(spreadsheetId);
-      if (token && cleanId) {
-        try {
-          const appendRes = await appendRowToSheet(cleanId, sheetName, createdTx, token);
-          setLastSynced(new Date());
-          if (appendRes && appendRes.rowIndex) {
-            createdTx.rowIndex = appendRes.rowIndex;
-            const updatedTxs = [createdTx, ...transactions];
-            setTransactions(updatedTxs);
-            try {
-              localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(updatedTxs));
-            } catch (e) {}
-          }
-          setSyncNotice(
-            `Transaksi ${formatRupiah(createdTx.jumlah)} [${createdTx.kategori}] berhasil disimpan & otomatis tertambah ke Google Sheets tab ${sheetName} (baris ${appendRes?.rowIndex || 'baru'}).`
-          );
-        } catch (e: any) {
-          console.warn('Google sheets append error:', e);
-          setSyncNotice(`Tersimpan lokal di bulan ${sheetName}. Catatan Google Sheet: ${e.message}`);
-          throw e;
-        }
+      const createdTx: Transaction = {
+        ...payloadTx,
+        id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        rowIndex: appendRes?.rowIndex
+      };
+
+      if (targetTab.toLowerCase() === sheetName.toLowerCase()) {
+        setTransactions((prev) => {
+          const next = [createdTx, ...prev];
+          try {
+            localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(next));
+          } catch (e) {}
+          return next;
+        });
       }
+
+      markSyncedNow();
+      setSyncNotice(
+        `Transaksi ${formatRupiah(createdTx.jumlah)} [${createdTx.kategori}] tersimpan & tersingkron ke Google Sheet tab ${targetTab}${appendRes?.rowIndex ? ` (baris #${appendRes.rowIndex})` : ''}.`
+      );
+
+      // Re-pull active tab so Google Sheet formula summaries (saldo rekening, budget, total aset) stay 100% synced
+      if (targetTab.toLowerCase() === sheetName.toLowerCase()) {
+        await handleSyncFromSheets(undefined, targetTab);
+      }
+    } catch (e: any) {
+      console.error('Google sheets append error:', e);
+      setSyncNotice(`Gagal simpan ke Google Sheet: ${e?.message || 'Pastikan akun Google memiliki izin Editor.'}`);
+      throw e;
     }
   };
 
-  // --- Edit Transaction ---
+  // --- Edit Transaction (Strict Sheet-First with exact row resolution) ---
   const handleEditTransaction = async (updatedTx: Transaction) => {
-    const nextTxs = transactions.map((t) => (t.id === updatedTx.id ? updatedTx : t));
-    setTransactions(nextTxs);
-    try {
-      localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(nextTxs));
-    } catch (e) {}
+    const previousTx = transactions.find((t) => t.id === updatedTx.id) || updatedTx;
+    const targetTab = resolveTargetSheetTab(previousTx.bulan || sheetName);
 
-    const token = await getAccessToken();
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    if (token && cleanId && updatedTx.rowIndex) {
-      try {
-        await updateRowInSheet(cleanId, sheetName, updatedTx.rowIndex, updatedTx, token);
-        setLastSynced(new Date());
-        setSyncNotice(`Baris ${updatedTx.rowIndex} di Google Sheets tab ${sheetName} berhasil diperbarui.`);
-      } catch (e) {
-        console.warn('Failed to update remote row:', e);
-      }
+    try {
+      const exactRowIndex = await executeSheetWrite(async (token, cleanId) => {
+        const resolvedRow = await resolveTransactionRowIndex(cleanId, targetTab, previousTx, token);
+        await updateRowInSheet(cleanId, targetTab, resolvedRow, { ...updatedTx, rowIndex: resolvedRow }, token);
+        return resolvedRow;
+      });
+
+      const finalTx: Transaction = { ...updatedTx, rowIndex: exactRowIndex };
+      setTransactions((prev) => {
+        const next = prev.map((t) => (t.id === updatedTx.id ? finalTx : t));
+        try {
+          localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Baris #${exactRowIndex} di Google Sheet tab ${targetTab} berhasil diperbarui.`);
+      await handleSyncFromSheets(undefined, targetTab);
+    } catch (e: any) {
+      console.error('Failed to update remote row:', e);
+      setSyncNotice(`Gagal memperbarui mutasi di Google Sheet: ${e?.message || 'Periksa izin Editor.'}`);
+      throw e;
     }
   };
 
-  // --- Delete Transaction ---
+  // --- Delete Transaction (Strict Sheet-First with exact row resolution) ---
   const handleDeleteTransaction = async (id: string) => {
     const target = transactions.find((t) => t.id === id);
-    const nextTxs = transactions.filter((t) => t.id !== id);
-    setTransactions(nextTxs);
-    try {
-      localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(nextTxs));
-    } catch (e) {}
+    if (!target) return;
+    const targetTab = resolveTargetSheetTab(target.bulan || sheetName);
 
-    const token = await getAccessToken();
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    if (token && cleanId && target?.rowIndex) {
-      try {
-        await clearRowInSheet(cleanId, sheetName, target.rowIndex, token);
-        setLastSynced(new Date());
-        setSyncNotice(`Baris ${target.rowIndex} di Google Sheets tab ${sheetName} telah dikosongkan.`);
-      } catch (e) {
-        console.warn('Failed to clear remote row:', e);
-      }
+    try {
+      const exactRowIndex = await executeSheetWrite(async (token, cleanId) => {
+        const resolvedRow = await resolveTransactionRowIndex(cleanId, targetTab, target, token);
+        await clearRowInSheet(cleanId, targetTab, resolvedRow, token);
+        return resolvedRow;
+      });
+
+      setTransactions((prev) => {
+        const next = prev.filter((t) => t.id !== id);
+        try {
+          localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Baris #${exactRowIndex} di Google Sheet tab ${targetTab} berhasil dihapus.`);
+      await handleSyncFromSheets(undefined, targetTab);
+    } catch (e: any) {
+      console.error('Failed to clear remote row:', e);
+      setSyncNotice(`Gagal menghapus mutasi di Google Sheet: ${e?.message || 'Periksa izin Editor.'}`);
+      throw e;
     }
   };
 
-  // --- Budget CRUD Handlers ---
-  const handleAddBudget = (newBudget: BudgetCategory) => {
-    const next = [...customBudgets, newBudget];
-    setCustomBudgets(next);
+  // --- Budget CRUD Handlers (Strict Sheet-First) ---
+  const handleAddBudget = async (newBudget: BudgetCategory) => {
     try {
-      localStorage.setItem('kelvin_financial_custom_budgets', JSON.stringify(next));
-    } catch (e) {}
-    setSyncNotice(`Pos budget "${newBudget.nama}" berhasil ditambahkan.`);
+      const res = await executeSheetWrite((token, cleanId) =>
+        syncAddBudgetToSheet(cleanId, sheetName, newBudget, token)
+      );
+
+      const syncedBudget: BudgetCategory = {
+        ...newBudget,
+        sheetCell: res.cell,
+        sheetRow: res.row
+      };
+
+      setCustomBudgets((prev) => {
+        const next = [...prev, syncedBudget];
+        try {
+          localStorage.setItem('kelvin_financial_custom_budgets', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Pos budget "${newBudget.nama}" berhasil ditambahkan & tersingkron ke Google Sheet tab ${sheetName} (${res.cell || 'OK'}).`);
+      await handleSyncFromSheets();
+    } catch (err: any) {
+      console.error('Add budget sync error:', err);
+      setSyncNotice(`Gagal menambah pos budget ke Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
+    }
   };
 
   const handleEditBudget = async (id: string, updated: Partial<BudgetCategory>) => {
@@ -1740,213 +1877,270 @@ export default function App() {
     const oldName = existing?.nama || '';
     const newName = updated.nama || oldName;
 
-    const next = customBudgets.map((b) => (b.id === id ? { ...b, ...updated } : b));
-    setCustomBudgets(next);
     try {
-      localStorage.setItem('kelvin_financial_custom_budgets', JSON.stringify(next));
-    } catch (e) {}
-    setSyncNotice(`Pos budget "${newName}" berhasil diperbarui.`);
-
-    // Push updated budget title & target to Google Sheets if connected
-    const token = await getAccessToken();
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID')) {
-      try {
-        const syncRes = await syncBudgetToSheet(
+      const syncRes = await executeSheetWrite((token, cleanId) =>
+        syncBudgetToSheet(
           cleanId,
           sheetName,
           oldName,
           newName,
-          updated.targetBulanan ?? existing?.targetBulanan,
+          updated.budgeting ?? updated.targetBulanan ?? existing?.budgeting ?? existing?.targetBulanan,
           existing?.sheetCell,
-          token
+          token,
+          updated.saldoAwal
+        )
+      );
+
+      setCustomBudgets((prev) => {
+        const next = prev.map((b) =>
+          b.id === id
+            ? { ...b, ...updated, sheetCell: syncRes.cell || b.sheetCell }
+            : b
         );
-        if (syncRes.success) {
-          setLastSynced(new Date());
-          setSyncNotice(`Judul budgeting "${newName}" berhasil tersingkron ke Google Sheet tab ${sheetName} (cell: ${syncRes.cell || 'OK'}).`);
-          // Update sheetCell reference in state if newly located
-          if (syncRes.cell && existing?.sheetCell !== syncRes.cell) {
-            setCustomBudgets((current) =>
-              current.map((b) => (b.id === id ? { ...b, sheetCell: syncRes.cell } : b))
-            );
-          }
-        }
-      } catch (err: any) {
-        console.warn('Sync budget title error:', err);
-      }
+        try {
+          localStorage.setItem('kelvin_financial_custom_budgets', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Pos budget "${newName}" berhasil tersingkron ke Google Sheet tab ${sheetName} (${syncRes.cell || 'OK'}).`);
+      await handleSyncFromSheets();
+    } catch (err: any) {
+      console.error('Sync budget edit error:', err);
+      setSyncNotice(`Gagal memperbarui pos budget di Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
     }
   };
 
-  const handleDeleteBudget = (id: string) => {
-    const next = customBudgets.filter((b) => b.id !== id);
-    setCustomBudgets(next);
+  const handleDeleteBudget = async (id: string) => {
+    const existing = customBudgets.find((b) => b.id === id);
+    if (!existing) return;
+
     try {
-      localStorage.setItem('kelvin_financial_custom_budgets', JSON.stringify(next));
-    } catch (e) {}
-    setSyncNotice(`Pos budget telah dihapus.`);
+      await executeSheetWrite((token, cleanId) =>
+        syncDeleteBudgetFromSheet(cleanId, sheetName, existing.nama, existing.sheetCell, token)
+      );
+
+      setCustomBudgets((prev) => {
+        const next = prev.filter((b) => b.id !== id);
+        try {
+          localStorage.setItem('kelvin_financial_custom_budgets', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Pos budget "${existing.nama}" berhasil dihapus dari Google Sheet tab ${sheetName}.`);
+      await handleSyncFromSheets();
+    } catch (err: any) {
+      console.error('Delete budget sync error:', err);
+      setSyncNotice(`Gagal menghapus pos budget di Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
+    }
   };
 
-  // --- Asset CRUD Handlers ---
+  // --- Asset CRUD Handlers (Strict Sheet-First) ---
   const handleAddAsset = async (newAsset: InvestmentAsset) => {
-    const next = [...assets, newAsset];
-    setAssets(next);
     try {
-      localStorage.setItem('kelvin_financial_custom_assets', JSON.stringify(next));
-    } catch (e) {}
-    setSyncNotice(`Aset "${newAsset.nama}" tersimpan di portofolio.`);
-
-    // Live Google Sheets synchronization for investment assets
-    const token = await getAccessToken();
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID')) {
-      try {
+      const cleanId = await executeSheetWrite(async (token, id) => {
         if (hasInvestingTab) {
-          await syncActiveAssetToInvestingSheet(cleanId, investingTabTitle, '', newAsset, token);
-          setLastSynced(new Date());
-          setSyncNotice(`Aset investasi "${newAsset.nama}" berhasil tersingkron ke Google Sheet (${investingTabTitle} kolom P~T).`);
-          await handleRefreshInvestingTrades(cleanId, true);
+          await syncActiveAssetToInvestingSheet(id, investingTabTitle, '', newAsset, token);
         } else {
-          await syncAssetToSheet(cleanId, sheetName, '', newAsset, token);
-          setLastSynced(new Date());
-          setSyncNotice(`Aset investasi "${newAsset.nama}" berhasil tersingkron ke Google Sheet tab ${sheetName}.`);
+          await syncAssetToSheet(id, sheetName, '', newAsset, token);
         }
-      } catch (err: any) {
-        console.warn('Gagal sinkron aset baru ke Google Sheets:', err);
+        return id;
+      });
+
+      setAssets((prev) => {
+        const next = [...prev, newAsset];
+        try {
+          localStorage.setItem('kelvin_financial_custom_assets', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      if (hasInvestingTab) {
+        setSyncNotice(`Aset investasi "${newAsset.nama}" berhasil tersingkron ke Google Sheet (${investingTabTitle} kolom P~T).`);
+        await handleRefreshInvestingTrades(cleanId, true);
+      } else {
+        setSyncNotice(`Aset investasi "${newAsset.nama}" berhasil tersingkron ke Google Sheet tab ${sheetName}.`);
+        await handleSyncFromSheets();
       }
+    } catch (err: any) {
+      console.error('Gagal sinkron aset baru ke Google Sheets:', err);
+      setSyncNotice(`Gagal menambah aset ke Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
     }
   };
 
   const handleEditAsset = async (oldName: string, updatedAsset: InvestmentAsset) => {
-    const next = assets.map((a) => (a.nama === oldName ? updatedAsset : a));
-    setAssets(next);
     try {
-      localStorage.setItem('kelvin_financial_custom_assets', JSON.stringify(next));
-    } catch (e) {}
-
-    // Update transactions matching old asset name
-    if (oldName !== updatedAsset.nama) {
-      setTransactions((prev) => {
-        const updatedTxs = prev.map((t) => (t.akun === oldName ? { ...t, akun: updatedAsset.nama } : t));
-        try {
-          localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(updatedTxs));
-        } catch (e) {}
-        return updatedTxs;
-      });
-    }
-
-    setSyncNotice(`Aset "${updatedAsset.nama}" berhasil diperbarui.`);
-
-    // Live Google Sheets synchronization for asset update
-    const token = await getAccessToken();
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID')) {
-      try {
+      const cleanId = await executeSheetWrite(async (token, id) => {
         if (hasInvestingTab) {
-          await syncActiveAssetToInvestingSheet(cleanId, investingTabTitle, oldName, updatedAsset, token);
-          setLastSynced(new Date());
-          setSyncNotice(`Perubahan aset "${updatedAsset.nama}" (${formatRupiah(updatedAsset.nilaiAkhirBulan)}) berhasil tersingkron ke Google Sheets.`);
-          await handleRefreshInvestingTrades(cleanId, true);
+          await syncActiveAssetToInvestingSheet(id, investingTabTitle, oldName, updatedAsset, token);
         } else {
-          await syncAssetToSheet(cleanId, sheetName, oldName, updatedAsset, token);
-          setLastSynced(new Date());
-          setSyncNotice(`Perubahan aset "${updatedAsset.nama}" (${formatRupiah(updatedAsset.nilaiAkhirBulan)}) berhasil tersingkron ke Google Sheets.`);
+          await syncAssetToSheet(id, sheetName, oldName, updatedAsset, token);
         }
-      } catch (err: any) {
-        console.warn('Gagal sinkron edit aset ke Google Sheets:', err);
+        return id;
+      });
+
+      setAssets((prev) => {
+        const next = prev.map((a) => (a.nama === oldName ? updatedAsset : a));
+        try {
+          localStorage.setItem('kelvin_financial_custom_assets', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      if (oldName !== updatedAsset.nama) {
+        setTransactions((prev) => {
+          const updatedTxs = prev.map((t) => (t.akun === oldName ? { ...t, akun: updatedAsset.nama } : t));
+          try {
+            localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(updatedTxs));
+          } catch (e) {}
+          return updatedTxs;
+        });
       }
+
+      markSyncedNow();
+      setSyncNotice(`Perubahan aset "${updatedAsset.nama}" (${formatRupiah(updatedAsset.nilaiAkhirBulan)}) berhasil tersingkron ke Google Sheets.`);
+      if (hasInvestingTab) {
+        await handleRefreshInvestingTrades(cleanId, true);
+      } else {
+        await handleSyncFromSheets();
+      }
+    } catch (err: any) {
+      console.error('Gagal sinkron edit aset ke Google Sheets:', err);
+      setSyncNotice(`Gagal memperbarui aset di Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
     }
   };
 
   const handleDeleteAsset = async (name: string) => {
-    const next = assets.filter((a) => a.nama !== name);
-    setAssets(next);
     try {
-      localStorage.setItem('kelvin_financial_custom_assets', JSON.stringify(next));
-    } catch (e) {}
-    setSyncNotice(`Aset "${name}" berhasil dihapus dari portofolio.`);
+      const cleanId = await executeSheetWrite(async (token, id) => {
+        if (hasInvestingTab) {
+          await deleteActiveAssetFromInvestingSheet(id, investingTabTitle, name, token);
+        } else {
+          await deleteAssetFromSheet(id, sheetName, name, token);
+        }
+        return id;
+      });
 
-    const token = await getAccessToken();
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID') && hasInvestingTab) {
-      try {
-        await deleteActiveAssetFromInvestingSheet(cleanId, investingTabTitle, name, token);
-        setLastSynced(new Date());
+      setAssets((prev) => {
+        const next = prev.filter((a) => a.nama !== name);
+        try {
+          localStorage.setItem('kelvin_financial_custom_assets', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Aset "${name}" berhasil dihapus dari Google Sheets.`);
+      if (hasInvestingTab) {
         await handleRefreshInvestingTrades(cleanId, true);
-      } catch (e) {
-        console.warn('Gagal menghapus aset dari Google Sheets:', e);
+      } else {
+        await handleSyncFromSheets();
       }
+    } catch (err: any) {
+      console.error('Gagal menghapus aset dari Google Sheets:', err);
+      setSyncNotice(`Gagal menghapus aset di Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
     }
   };
 
-  // --- Account CRUD Handlers ---
+  // --- Account CRUD Handlers (Strict Sheet-First) ---
   const handleAddAccount = async (account: AccountBalance) => {
-    if (!customAccountsList.includes(account.nama)) {
-      const next = [...customAccountsList, account.nama];
-      setCustomAccountsList(next);
-      try {
-        localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(next));
-      } catch (e) {}
-      setSyncNotice(`Rekening "${account.nama}" tersimpan.`);
+    const cleanName = account.nama.trim();
+    if (customAccountsList.some((a) => a.toLowerCase() === cleanName.toLowerCase())) {
+      throw new Error(`Rekening/wallet "${cleanName}" sudah terdaftar.`);
+    }
 
-      // Live Google Sheets synchronization for newly added account
-      const token = await getAccessToken();
-      const cleanId = extractSpreadsheetId(spreadsheetId);
-      if (token && cleanId && !cleanId.startsWith('1x_SheetsID')) {
+    try {
+      await executeSheetWrite((token, cleanId) =>
+        syncAddAccountToSheet(cleanId, sheetName, cleanName, account.saldoAwal ?? account.totalSaldo ?? 0, token)
+      );
+
+      setCustomAccountsList((prev) => {
+        const next = [...prev, cleanName];
         try {
-          await syncAddAccountToSheet(cleanId, sheetName, account.nama, account.totalSaldo || 0, token);
-          setLastSynced(new Date());
-          setSyncNotice(`Rekening/dompet "${account.nama}" berhasil ditambahkan & tersingkron ke Google Sheet tab ${sheetName}.`);
-        } catch (err: any) {
-          console.warn('Gagal sinkron akun baru ke Google Sheets:', err);
-        }
-      }
+          localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Rekening/dompet "${cleanName}" berhasil ditambahkan & tersingkron ke Google Sheet tab ${sheetName}.`);
+      await handleSyncFromSheets();
+    } catch (err: any) {
+      console.error('Gagal sinkron akun baru ke Google Sheets:', err);
+      setSyncNotice(`Gagal menambah rekening ke Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
     }
   };
 
   const handleEditAccount = async (oldName: string, updated: AccountBalance) => {
-    const next = customAccountsList.map((a) => (a === oldName ? updated.nama : a));
-    setCustomAccountsList(next);
+    const cleanNewName = updated.nama.trim();
     try {
-      localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(next));
-    } catch (e) {}
+      const updatedCells = await executeSheetWrite((token, cleanId) =>
+        syncRenameAccountInSheet(cleanId, sheetName, oldName, cleanNewName, token, updated.saldoAwal)
+      );
 
-    // Update transactions matching old account name so balances and history stay in sync
-    if (oldName !== updated.nama) {
-      setTransactions((prev) => {
-        const updatedTxs = prev.map((t) => (t.akun === oldName ? { ...t, akun: updated.nama } : t));
+      setCustomAccountsList((prev) => {
+        const next = prev.map((a) => (a === oldName ? cleanNewName : a));
         try {
-          localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(updatedTxs));
+          localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(next));
         } catch (e) {}
-        return updatedTxs;
+        return next;
       });
-    }
 
-    setSyncNotice(`Rekening "${updated.nama}" berhasil diperbarui.`);
-
-    // Live Google Sheets synchronization: rename account across sheet rows
-    const token = await getAccessToken();
-    const cleanId = extractSpreadsheetId(spreadsheetId);
-    if (token && cleanId && !cleanId.startsWith('1x_SheetsID')) {
-      try {
-        const updatedCells = await syncRenameAccountInSheet(cleanId, sheetName, oldName, updated.nama, token);
-        setLastSynced(new Date());
-        setSyncNotice(`Perubahan nama rekening "${oldName}" ➔ "${updated.nama}" berhasil tersingkron ke Google Sheets (${updatedCells} baris/sel diperbarui).`);
-      } catch (err: any) {
-        console.warn('Gagal sinkron nama akun ke Google Sheets:', err);
+      if (oldName !== cleanNewName) {
+        setTransactions((prev) => {
+          const updatedTxs = prev.map((t) => (t.akun === oldName ? { ...t, akun: cleanNewName } : t));
+          try {
+            localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(updatedTxs));
+          } catch (e) {}
+          return updatedTxs;
+        });
       }
+
+      markSyncedNow();
+      setSyncNotice(`Rekening "${oldName}" ➔ "${cleanNewName}" berhasil tersingkron ke Google Sheets (${updatedCells} sel diperbarui).`);
+      await handleSyncFromSheets();
+    } catch (err: any) {
+      console.error('Gagal sinkron edit akun ke Google Sheets:', err);
+      setSyncNotice(`Gagal memperbarui rekening di Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
     }
   };
 
-  const handleDeleteAccount = (name: string) => {
-    const next = customAccountsList.filter((a) => a !== name);
-    setCustomAccountsList(next);
+  const handleDeleteAccount = async (name: string) => {
     try {
-      localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(next));
-    } catch (e) {}
-    setSyncNotice(`Rekening "${name}" berhasil dihapus.`);
+      await executeSheetWrite((token, cleanId) =>
+        syncDeleteAccountFromSheet(cleanId, sheetName, name, token)
+      );
+
+      setCustomAccountsList((prev) => {
+        const next = prev.filter((a) => a !== name);
+        try {
+          localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Rekening "${name}" berhasil dihapus & disinkronkan dengan Google Sheets.`);
+      await handleSyncFromSheets();
+    } catch (err: any) {
+      console.error('Gagal menghapus akun dari Google Sheets:', err);
+      setSyncNotice(`Gagal menghapus rekening di Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
+    }
   };
 
-  // --- Internal Account Transfer ---
+  // --- Internal Account Transfer (Atomic single OAuth session, 2 sequential rows + re-sync) ---
   const handleInternalTransfer = async (
     fromAccount: string,
     toAccount: string,
@@ -1971,9 +2165,20 @@ export default function App() {
       catatan: `Transfer masuk dari ${fromAccount}: ${note}`
     };
 
-    await handleAddTransaction(txOut, true);
-    await handleAddTransaction(txIn, true);
-    setSyncNotice(`Transfer ${formatRupiah(amount)} dari ${fromAccount} ke ${toAccount} sukses dicatat pada rekapan ${sheetName}.`);
+    try {
+      await executeSheetWrite(async (token, cleanId) => {
+        await appendRowToSheet(cleanId, sheetName, txOut, token);
+        await appendRowToSheet(cleanId, sheetName, txIn, token);
+      });
+
+      markSyncedNow();
+      setSyncNotice(`Transfer ${formatRupiah(amount)} dari ${fromAccount} ke ${toAccount} tersingkron ke Google Sheet tab ${sheetName}.`);
+      await handleSyncFromSheets();
+    } catch (err: any) {
+      console.error('Internal transfer sync error:', err);
+      setSyncNotice(`Gagal mencatat transfer internal ke Google Sheet: ${err?.message || 'Periksa izin Editor.'}`);
+      throw err;
+    }
   };
 
   // Monthly transaction counts for tab bar badges
@@ -2141,32 +2346,46 @@ export default function App() {
                 )}
 
                 {/* Compact Sync Status Notice */}
-                {syncNotice && (
-                  <div
-                    className={`px-3.5 py-2 rounded-lg border flex items-center justify-between gap-3 text-xs ${
-                      isDark
-                        ? 'bg-[#111827] border-[#1e293b] text-[#f8fafc]'
-                        : glassSettings.themeMode === 'beige'
-                        ? 'bg-[#faf7f2] border-[#d6d0c4] text-[#1c1917]'
-                        : 'bg-white border-[#cbd5e1] text-[#0f172a]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 font-medium min-w-0">
-                      <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`} />
-                      <span className="truncate font-semibold">{syncNotice}</span>
-                    </div>
-                    <button
-                      onClick={() => setSyncNotice(null)}
-                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md transition shrink-0 cursor-pointer border ${
-                        isDark
-                          ? 'bg-[#1e293b] text-[#cbd5e1] border-[#334155]'
-                          : 'bg-black/5 text-current border-black/10'
+                {syncNotice && (() => {
+                  const isErrorNotice =
+                    syncNotice.startsWith('Gagal') ||
+                    syncNotice.includes('Akses ditolak') ||
+                    syncNotice.includes('Izin tulis');
+                  return (
+                    <div
+                      className={`px-3.5 py-2 rounded-lg border flex items-center justify-between gap-3 text-xs ${
+                        isErrorNotice
+                          ? isDark
+                            ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                            : 'bg-rose-50 border-rose-200 text-rose-800'
+                          : isDark
+                          ? 'bg-[#111827] border-[#1e293b] text-[#f8fafc]'
+                          : glassSettings.themeMode === 'beige'
+                          ? 'bg-[#faf7f2] border-[#d6d0c4] text-[#1c1917]'
+                          : 'bg-white border-[#cbd5e1] text-[#0f172a]'
                       }`}
                     >
-                      Tutup
-                    </button>
-                  </div>
-                )}
+                      <div className="flex items-center gap-2 font-medium min-w-0">
+                        {isErrorNotice ? (
+                          <AlertCircle className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-rose-400' : 'text-rose-600'}`} />
+                        ) : (
+                          <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`} />
+                        )}
+                        <span className="line-clamp-2 font-semibold">{syncNotice}</span>
+                      </div>
+                      <button
+                        onClick={() => setSyncNotice(null)}
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md transition shrink-0 cursor-pointer border ${
+                          isDark
+                            ? 'bg-[#1e293b] text-[#cbd5e1] border-[#334155]'
+                            : 'bg-black/5 text-current border-black/10'
+                        }`}
+                      >
+                        Tutup
+                      </button>
+                    </div>
+                  );
+                })()}
 
                 {/* Page Content Container */}
                 <div className="w-full">
@@ -2208,10 +2427,11 @@ export default function App() {
                       onDeleteTransaction={handleDeleteTransaction}
                       onSyncGoogleSheet={handleSyncFromSheets}
                       isSyncing={isSyncing}
-                      isGoogleConnected={Boolean(user)}
+                      isGoogleConnected={hasWriteToken}
                       currentSheetName={sheetName}
                       onSelectMonth={handleSelectMonth}
                       availableSheets={availableSheets}
+                      availableAccounts={customAccountsList}
                     />
                   )}
 
@@ -2380,7 +2600,7 @@ export default function App() {
         onOpenProjectManager={() => setIsProjectManagerOpen(true)}
         onOpenCalculator={() => setActivePage('calculator')}
         onSelectTheme={handleSelectTheme}
-        isGoogleConnected={Boolean(user)}
+        isGoogleConnected={hasWriteToken}
         user={user}
         spreadsheetId={spreadsheetId}
         sheetName={sheetName}
@@ -2400,6 +2620,7 @@ export default function App() {
         isOpen={isProjectManagerOpen}
         onClose={() => setIsProjectManagerOpen(false)}
         user={user}
+        hasWriteToken={hasWriteToken}
         spreadsheetId={spreadsheetId}
         sheetName={sheetName}
         onSaveProjectConfig={handleSaveProjectConfig}

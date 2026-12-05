@@ -820,6 +820,38 @@ export function parseSheetGridData(
   return { transactions, summary };
 }
 
+export class SheetsApiError extends Error {
+  status: number;
+  isAuthError: boolean;
+  isPermissionError: boolean;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'SheetsApiError';
+    this.status = status;
+    this.isAuthError = status === 401;
+    this.isPermissionError = status === 403;
+  }
+}
+
+export async function createSheetsApiError(res: Response, fallbackMsg: string): Promise<SheetsApiError> {
+  const errData = await res.json().catch(() => ({}));
+  const rawMsg = errData?.error?.message || '';
+  if (res.status === 401) {
+    return new SheetsApiError(
+      'Sesi izin Google Sheets telah berakhir (401). Silakan login ulang dengan akun Google Anda.',
+      401
+    );
+  }
+  if (res.status === 403) {
+    return new SheetsApiError(
+      `Akses ditolak (403): Akun Google Anda belum memiliki izin Editor pada Google Sheet ini. Buka Google Sheet → klik "Bagikan (Share)" → tambahkan akun Google Anda sebagai Editor. (${rawMsg})`,
+      403
+    );
+  }
+  return new SheetsApiError(rawMsg || `${fallbackMsg} (HTTP ${res.status})`, res.status);
+}
+
 /**
  * Batch fetches multiple month tabs in a single Google Sheets API call (`values:batchGet`)
  * using `valueRenderOption=UNFORMATTED_VALUE`, or via public GViz fallback when connected via direct link without OAuth.
@@ -845,7 +877,7 @@ export async function batchFetchAllMonthTabs(
   if (accessToken) {
     try {
       const queryParams = monthTabs
-        .map((tab) => `ranges=${encodeURIComponent(formatSheetRange(tab, 'A1:N100'))}`)
+        .map((tab) => `ranges=${encodeURIComponent(formatSheetRange(tab, 'A1:N500'))}`)
         .join('&');
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&${queryParams}`;
       const res = await fetch(url, {
@@ -874,7 +906,7 @@ export async function batchFetchAllMonthTabs(
   await Promise.all(
     monthTabs.map(async (tabName) => {
       try {
-        const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, tabName, 'A1:N100');
+        const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, tabName, 'A1:N500');
         if (rawGrid && rawGrid.length > 0) {
           result[tabName] = parseSheetGridData(rawGrid as string[][], tabName);
         }
@@ -895,19 +927,20 @@ export async function getSpreadsheetDetails(spreadsheetId: string, accessToken: 
     headers: { Authorization: `Bearer ${accessToken}` }
   });
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || `Gagal membaca informasi spreadsheet (HTTP ${res.status})`);
+    throw await createSheetsApiError(res, 'Gagal membaca informasi spreadsheet');
   }
   return await res.json();
 }
 
 /**
  * Reads range values from Google Sheets using `UNFORMATTED_VALUE` or via public GViz link fallback.
+ * When `requireAuth` is true (used by write/edit/delete operations), throws SheetsApiError instead of falling back to GViz.
  */
 export async function fetchSheetValues(
   spreadsheetId: string,
   range: string,
-  accessToken?: string | null
+  accessToken?: string | null,
+  requireAuth: boolean = false
 ): Promise<string[][]> {
   if (accessToken) {
     const encodedRange = encodeURIComponent(range);
@@ -921,15 +954,23 @@ export async function fetchSheetValues(
       const data = await res.json();
       return data.values || [];
     }
+    if (requireAuth) {
+      throw await createSheetsApiError(res, `Gagal membaca range ${range} dari Google Sheets`);
+    }
+  } else if (requireAuth) {
+    throw new SheetsApiError(
+      'Izin tulis Google Sheets dibutuhkan. Silakan login dengan akun Google terlebih dahulu.',
+      401
+    );
   }
 
-  // Direct link fallback without Google login
+  // Direct link fallback without Google login (read-only)
   let sheetName = 'SEPTEMBER';
-  let cellRange = 'A1:N100';
+  let cellRange = 'A1:N500';
   if (range.includes('!')) {
     const parts = range.split('!');
     sheetName = parts[0].replace(/^'|'$/g, '').replace(/''/g, "'");
-    cellRange = parts[1] || 'A1:N100';
+    cellRange = parts[1] || 'A1:N500';
   }
   const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, sheetName, cellRange);
   return (rawGrid as string[][]) || [];
@@ -944,9 +985,95 @@ export function formatSheetRange(sheetName: string, cellRange: string): string {
 }
 
 /**
+ * Verifies or resolves the exact 1-based row index of a transaction in Google Sheets (A1:F500)
+ * using OAuth API so Edit/Delete NEVER hit the wrong row even if previously loaded via GViz or shifted.
+ */
+export async function resolveTransactionRowIndex(
+  spreadsheetId: string,
+  sheetName: string,
+  tx: {
+    rowIndex?: number;
+    kategori?: string;
+    akun?: string;
+    tipe?: string;
+    jumlah?: number;
+    catatan?: string;
+  },
+  accessToken: string
+): Promise<number> {
+  const rows = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'A1:F500'),
+    accessToken,
+    true
+  );
+
+  const norm = (v: any) => (v ?? '').toString().trim().toLowerCase();
+  const targetKat = norm(tx.kategori);
+  const targetAcc = norm(tx.akun);
+  const targetTipe = norm(tx.tipe);
+  const targetAmt = Math.round(Number(tx.jumlah) || 0);
+  const targetNote = norm(tx.catatan);
+
+  const rowMatchesStrict = (row: any[] | undefined): boolean => {
+    if (!row || row.length === 0) return false;
+    const rKat = norm(row[1]);
+    const rAcc = norm(row[2]);
+    const rTipe = norm(row[3]);
+    const rAmt = Math.round(parseCurrencyToNumber(row[4]));
+    const rNote = norm(row[5]);
+    return rKat === targetKat && rAcc === targetAcc && rTipe === targetTipe && rAmt === targetAmt && rNote === targetNote;
+  };
+
+  const rowMatchesLoose = (row: any[] | undefined): boolean => {
+    if (!row || row.length === 0) return false;
+    const rKat = norm(row[1]);
+    const rAcc = norm(row[2]);
+    const rAmt = Math.round(parseCurrencyToNumber(row[4]));
+    const rNote = norm(row[5]);
+    return rKat === targetKat && rAcc === targetAcc && rAmt === targetAmt && (!targetNote || rNote === targetNote);
+  };
+
+  // 1. Check current rowIndex first if available
+  if (tx.rowIndex && tx.rowIndex >= 2 && tx.rowIndex <= rows.length) {
+    const candidate = rows[tx.rowIndex - 1];
+    if (rowMatchesStrict(candidate) || rowMatchesLoose(candidate)) {
+      return tx.rowIndex;
+    }
+  }
+
+  // 2. Scan all rows for strict match
+  for (let i = 1; i < rows.length; i++) {
+    if (rowMatchesStrict(rows[i])) {
+      return i + 1;
+    }
+  }
+
+  // 3. Fallback scan for loose match (kategori + akun + jumlah)
+  for (let i = 1; i < rows.length; i++) {
+    if (rowMatchesLoose(rows[i])) {
+      return i + 1;
+    }
+  }
+
+  // 4. If tx.rowIndex was given and points to a populated non-header row, use it only if no exact match
+  if (tx.rowIndex && tx.rowIndex >= 2 && tx.rowIndex <= rows.length) {
+    const candidate = rows[tx.rowIndex - 1];
+    if (candidate && (norm(candidate[1]) || norm(candidate[2]) || parseCurrencyToNumber(candidate[4]) !== 0)) {
+      return tx.rowIndex;
+    }
+  }
+
+  throw new SheetsApiError(
+    `Baris transaksi "${tx.catatan || tx.kategori}" tidak ditemukan di tab ${sheetName}. Silakan tekan Refresh untuk menyegarkan data dari Google Sheets.`,
+    404
+  );
+}
+
+/**
  * Appends a transaction row to Google Sheets.
- * Uses smart row detection to insert into the first empty row of the table (A1:B100),
- * avoiding blank gap jumps or formulas in adjacent columns, then falls back to append API.
+ * Uses smart row detection to insert immediately below the last populated row (A1:F500),
+ * avoiding blank divider rows or formulas in adjacent columns, then falls back to append API.
  */
 export async function appendRowToSheet(
   spreadsheetId: string,
@@ -954,20 +1081,19 @@ export async function appendRowToSheet(
   tx: Omit<Transaction, 'id'>,
   accessToken: string
 ): Promise<{ rowIndex?: number; rawResponse: any }> {
-  // Normalize month into Title Case (e.g. "September") so Google Sheet dropdown matches exact string
+  // Normalize month into Title Case (e.g. "Desember") so Google Sheet dropdown matches exact string
   const normalizedMonth = normalizeMonthTitleCase(tx.bulan || sheetName);
   // CRITICAL: Send raw number for numeric amount column, NEVER formatted string "Rp 126.090"
   const numericJumlah = Math.round(Number(tx.jumlah) || 0);
   const rowValues = [[normalizedMonth, tx.kategori, tx.akun, tx.tipe, numericJumlah, tx.catatan || '']];
 
-  // Try last-populated row detection: scan A1:F200 to find the last filled row
-  // This ensures we NEVER overwrite black/empty divider rows (like row 11 or 23),
-  // placing new records immediately below the last record (e.g. below row 42 "NGEDATE SAMA SHAREEN")
+  // Try last-populated row detection: scan A1:F500 with requireAuth=true so 401/403 surface immediately
   try {
     const existingRows = await fetchSheetValues(
       spreadsheetId,
-      formatSheetRange(sheetName, 'A1:F200'),
-      accessToken
+      formatSheetRange(sheetName, 'A1:F500'),
+      accessToken,
+      true
     );
 
     if (existingRows && existingRows.length > 0) {
@@ -1002,10 +1128,9 @@ export async function appendRowToSheet(
         }
       }
 
-      // Target row is placed immediately below the last populated row!
       const targetRow = lastPopulatedRow + 1;
 
-      if (targetRow >= 2) {
+      if (targetRow >= 2 && targetRow <= 500) {
         const updateRes = await updateRowInSheet(
           spreadsheetId,
           sheetName,
@@ -1019,7 +1144,11 @@ export async function appendRowToSheet(
         return { rowIndex: targetRow, rawResponse: updateRes };
       }
     }
-  } catch (e) {
+  } catch (e: any) {
+    // NEVER swallow 401/403 authentication or permission errors!
+    if (e instanceof SheetsApiError && (e.isAuthError || e.isPermissionError)) {
+      throw e;
+    }
     console.warn('Smart last-row detection fallback to append endpoint:', e);
   }
 
@@ -1038,8 +1167,7 @@ export async function appendRowToSheet(
   );
 
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || 'Gagal menambahkan baris ke Google Sheets');
+    throw await createSheetsApiError(res, 'Gagal menambahkan baris ke Google Sheets');
   }
 
   const resJson = await res.json();
@@ -1084,8 +1212,7 @@ export async function updateRowInSheet(
   );
 
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || 'Gagal memperbarui baris di Google Sheets');
+    throw await createSheetsApiError(res, 'Gagal memperbarui baris di Google Sheets');
   }
   return await res.json();
 }
@@ -1105,12 +1232,12 @@ export async function clearRowInSheet(
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json'
-    }
+    },
+    body: JSON.stringify({})
   });
 
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || 'Gagal menghapus baris dari Google Sheets');
+    throw await createSheetsApiError(res, 'Gagal menghapus baris dari Google Sheets');
   }
   return await res.json();
 }
@@ -1123,6 +1250,7 @@ export async function batchUpdateSheetValues(
   data: Array<{ range: string; values: any[][] }>,
   accessToken: string
 ) {
+  if (!data || data.length === 0) return { totalUpdatedCells: 0 };
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`,
     {
@@ -1138,12 +1266,10 @@ export async function batchUpdateSheetValues(
     }
   );
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message || 'Gagal batch update Google Sheets');
+    throw await createSheetsApiError(res, 'Gagal batch update Google Sheets');
   }
   return await res.json();
 }
-
 
 /**
  * Creates a brand new Google Spreadsheet with the exact template headers & formatting.
@@ -1196,8 +1322,7 @@ export async function createNewProjectSpreadsheet(
   });
 
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || `Gagal membuat spreadsheet baru (HTTP ${res.status})`);
+    throw await createSheetsApiError(res, 'Gagal membuat spreadsheet baru');
   }
 
   const data = await res.json();
@@ -1224,8 +1349,7 @@ export async function listUserSpreadsheets(
   );
 
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || `Gagal mengambil daftar file spreadsheet (HTTP ${res.status})`);
+    throw await createSheetsApiError(res, 'Gagal mengambil daftar file spreadsheet');
   }
 
   const data = await res.json();
@@ -1243,10 +1367,8 @@ export async function findSpreadsheetByName(
     const files = await listUserSpreadsheets(accessToken);
     if (!files || files.length === 0) return null;
     const target = namePattern.toUpperCase().trim();
-    // 1. Exact match
     const exact = files.find((f) => f.name.toUpperCase().trim() === target);
     if (exact) return exact;
-    // 2. Contains match
     const contains = files.find((f) => f.name.toUpperCase().includes(target));
     if (contains) return contains;
     return null;
@@ -1319,72 +1441,119 @@ export async function updateCellInSheet(
   );
 
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || `Gagal memperbarui sel ${cellA1}`);
+    throw await createSheetsApiError(res, `Gagal memperbarui sel ${cellA1}`);
   }
   return await res.json();
 }
 
 /**
- * Synchronizes account/wallet rename across Google Sheets transaction rows and account tables.
+ * Synchronizes account/wallet rename (and optional initial balance update) across Google Sheets
+ * transaction rows (A1:F500) and account tables (G1:N100) using atomic batchUpdate.
  */
 export async function syncRenameAccountInSheet(
   spreadsheetId: string,
   sheetName: string,
   oldAccountName: string,
   newAccountName: string,
-  accessToken: string
+  accessToken: string,
+  newInitialBalance?: number
 ): Promise<number> {
-  let updatedCount = 0;
   const targetOld = oldAccountName.trim().toLowerCase();
   const newName = newAccountName.trim();
+  const updates: Array<{ range: string; values: any[][] }> = [];
+  let saldoAwalRowFound = false;
 
-  // 1. Scan transactions A1:F200
-  try {
-    const rows = await fetchSheetValues(spreadsheetId, formatSheetRange(sheetName, 'A1:F200'), accessToken);
-    if (rows && rows.length > 0) {
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        if (!row || row.length < 3) continue;
-        const currentAcc = (row[2] || '').toString().trim().toLowerCase();
-        if (currentAcc === targetOld) {
-          const rowNumber = i + 1;
-          await updateCellInSheet(spreadsheetId, sheetName, `C${rowNumber}`, newName, accessToken);
-          updatedCount++;
+  // 1. Scan transactions A1:F500 (strict OAuth)
+  const rows = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'A1:F500'),
+    accessToken,
+    true
+  );
+
+  if (rows && rows.length > 0) {
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || row.length < 3) continue;
+      const currentAcc = (row[2] || '').toString().trim().toLowerCase();
+      if (currentAcc === targetOld) {
+        const rowNumber = i + 1;
+        if (oldAccountName.trim() !== newName) {
+          updates.push({
+            range: formatSheetRange(sheetName, `C${rowNumber}`),
+            values: [[newName]]
+          });
+        }
+        const colKat = (row[1] || '').toString().trim().toLowerCase();
+        const colTipe = (row[3] || '').toString().trim().toLowerCase();
+        if (
+          newInitialBalance !== undefined &&
+          (colTipe === 'saldo bulan lalu' || colKat.includes('saldo awal'))
+        ) {
+          saldoAwalRowFound = true;
+          updates.push({
+            range: formatSheetRange(sheetName, `E${rowNumber}`),
+            values: [[Math.round(Number(newInitialBalance) || 0)]]
+          });
         }
       }
     }
-  } catch (e) {
-    console.warn('Error syncing renamed account in transactions column C:', e);
   }
 
-  // 2. Also scan summary/account columns H1:N50
-  try {
-    const sideGrid = await fetchSheetValues(spreadsheetId, formatSheetRange(sheetName, 'H1:N50'), accessToken);
-    if (sideGrid && sideGrid.length > 0) {
-      const colLetters = ['H', 'I', 'J', 'K', 'L', 'M', 'N'];
-      for (let r = 0; r < sideGrid.length; r++) {
-        const row = sideGrid[r];
-        if (!row) continue;
-        for (let c = 0; c < row.length; c++) {
-          const cellVal = (row[c] || '').toString().trim().toLowerCase();
-          if (cellVal === targetOld) {
-            const cellRef = `${colLetters[c]}${r + 1}`;
-            await updateCellInSheet(spreadsheetId, sheetName, cellRef, newName, accessToken);
-            updatedCount++;
-          }
+  // 2. Scan side accounts grid G1:N100
+  const sideGrid = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'G1:N100'),
+    accessToken,
+    true
+  );
+
+  if (sideGrid && sideGrid.length > 0 && oldAccountName.trim() !== newName) {
+    const colLetters = ['G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'];
+    for (let r = 0; r < sideGrid.length; r++) {
+      const row = sideGrid[r];
+      if (!row) continue;
+      for (let c = 0; c < row.length; c++) {
+        const cellVal = (row[c] || '').toString().trim().toLowerCase();
+        if (cellVal === targetOld) {
+          const cellRef = `${colLetters[c]}${r + 1}`;
+          updates.push({
+            range: formatSheetRange(sheetName, cellRef),
+            values: [[newName]]
+          });
         }
       }
     }
-  } catch (e) {
-    console.warn('Error checking side accounts grid during rename:', e);
   }
 
-  return updatedCount;
+  if (updates.length > 0) {
+    await batchUpdateSheetValues(spreadsheetId, updates, accessToken);
+  }
+
+  // If user edited saldoAwal and no Saldo Awal row existed yet for this account, append one
+  if (newInitialBalance !== undefined && newInitialBalance !== 0 && !saldoAwalRowFound) {
+    await appendRowToSheet(
+      spreadsheetId,
+      sheetName,
+      {
+        bulan: sheetName,
+        kategori: 'Saldo Awal',
+        akun: newName,
+        tipe: 'Saldo Bulan Lalu',
+        jumlah: Math.round(Number(newInitialBalance) || 0),
+        catatan: `Saldo Awal Rekening ${newName}`
+      },
+      accessToken
+    );
+    return updates.length + 1;
+  }
+
+  return updates.length;
 }
 
 /**
- * Adds a new wallet/account to Google Sheets with its initial balance row.
+ * Adds a new wallet/account to Google Sheets with its initial balance row in A:F
+ * and registers its name in the Nama Akun side table if an empty slot is available.
  */
 export async function syncAddAccountToSheet(
   spreadsheetId: string,
@@ -1393,20 +1562,129 @@ export async function syncAddAccountToSheet(
   initialBalance: number = 0,
   accessToken: string
 ) {
+  const cleanName = accountName.trim();
   const newTx: Omit<Transaction, 'id'> = {
     bulan: sheetName,
     kategori: 'Saldo Awal',
-    akun: accountName.trim(),
+    akun: cleanName,
     tipe: 'Saldo Bulan Lalu',
     jumlah: Math.round(Number(initialBalance) || 0),
-    catatan: `Saldo Awal Rekening ${accountName.trim()}`
+    catatan: `Saldo Awal Rekening ${cleanName}`
   };
 
-  return await appendRowToSheet(spreadsheetId, sheetName, newTx, accessToken);
+  const appendRes = await appendRowToSheet(spreadsheetId, sheetName, newTx, accessToken);
+
+  // Also check if Nama Akun table in G1:N100 has an empty slot right below its entries
+  try {
+    const grid = await fetchSheetValues(
+      spreadsheetId,
+      formatSheetRange(sheetName, 'G1:N100'),
+      accessToken,
+      true
+    );
+    let accCol = -1;
+    let headerRow = -1;
+    let alreadyExists = false;
+    let lastAccRow = -1;
+
+    for (let r = 0; r < grid.length; r++) {
+      const row = grid[r] || [];
+      if (headerRow === -1) {
+        for (let c = 0; c < row.length; c++) {
+          const val = (row[c] || '').toString().trim().toLowerCase();
+          if (val === 'nama akun' || val === 'rekening' || val.includes('nama akun') || val.includes('dompet & rekening')) {
+            headerRow = r;
+            accCol = c;
+            lastAccRow = r;
+            break;
+          }
+        }
+      } else if (accCol >= 0) {
+        const val = (row[accCol] || '').toString().trim();
+        const low = val.toLowerCase();
+        if (!val || low.startsWith('total') || low.startsWith('dana darurat') || low.startsWith('jenis budgeting')) {
+          // If this row is blank (not a Total row), we can safely write the account name here
+          if (!val && !alreadyExists) {
+            const targetCell = `${colIndexToA1(6 + accCol)}${r + 1}`;
+            await updateCellInSheet(spreadsheetId, sheetName, targetCell, cleanName, accessToken);
+          }
+          break;
+        }
+        if (low === cleanName.toLowerCase()) {
+          alreadyExists = true;
+        }
+        lastAccRow = r;
+      }
+    }
+    if (headerRow >= 0 && !alreadyExists && lastAccRow === grid.length - 1) {
+      const targetCell = `${colIndexToA1(6 + accCol)}${lastAccRow + 2}`;
+      await updateCellInSheet(spreadsheetId, sheetName, targetCell, cleanName, accessToken);
+    }
+  } catch (e) {
+    if (e instanceof SheetsApiError && (e.isAuthError || e.isPermissionError)) {
+      throw e;
+    }
+  }
+
+  return appendRes;
 }
 
 /**
- * Synchronizes new or updated investment asset to Google Sheets.
+ * Removes an account entry from the Nama Akun side table and clears its Saldo Awal row in Google Sheets.
+ */
+export async function syncDeleteAccountFromSheet(
+  spreadsheetId: string,
+  sheetName: string,
+  accountName: string,
+  accessToken: string
+): Promise<number> {
+  const targetLower = accountName.trim().toLowerCase();
+  let clearedCount = 0;
+
+  // 1. Clear Saldo Awal / Saldo Bulan Lalu rows for this account in A1:F500
+  const rows = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'A1:F500'),
+    accessToken,
+    true
+  );
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) continue;
+    const colKat = (row[1] || '').toString().trim().toLowerCase();
+    const colAcc = (row[2] || '').toString().trim().toLowerCase();
+    const colTipe = (row[3] || '').toString().trim().toLowerCase();
+    if (colAcc === targetLower && (colTipe === 'saldo bulan lalu' || colKat.includes('saldo awal'))) {
+      await clearRowInSheet(spreadsheetId, sheetName, i + 1, accessToken);
+      clearedCount++;
+    }
+  }
+
+  // 2. Clear matching account name in G1:N100 Nama Akun table
+  const sideGrid = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'G1:N100'),
+    accessToken,
+    true
+  );
+  for (let r = 0; r < sideGrid.length; r++) {
+    const row = sideGrid[r];
+    if (!row) continue;
+    for (let c = 0; c < row.length; c++) {
+      const val = (row[c] || '').toString().trim().toLowerCase();
+      if (val === targetLower) {
+        const cellA1 = `${colIndexToA1(6 + c)}${r + 1}`;
+        await updateCellInSheet(spreadsheetId, sheetName, cellA1, '', accessToken);
+        clearedCount++;
+      }
+    }
+  }
+
+  return clearedCount;
+}
+
+/**
+ * Synchronizes new or updated investment asset to Google Sheets (when no INVESTMENT tab exists).
  */
 export async function syncAssetToSheet(
   spreadsheetId: string,
@@ -1419,34 +1697,41 @@ export async function syncAssetToSheet(
   const safeName = updatedAsset.nama.trim();
   const safeAmount = Math.round(Number(updatedAsset.nilaiAkhirBulan) || 0);
 
-  // 1. Look for existing row in A1:F200
-  try {
-    const rows = await fetchSheetValues(spreadsheetId, formatSheetRange(sheetName, 'A1:F200'), accessToken);
-    if (rows && rows.length > 0) {
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        if (!row) continue;
-        const colKat = (row[1] || '').toString().trim().toLowerCase();
-        const colAcc = (row[2] || '').toString().trim().toLowerCase();
-        const colNote = (row[5] || '').toString().trim().toLowerCase();
+  // 1. Look for existing row in A1:F500 (strict OAuth)
+  const rows = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'A1:F500'),
+    accessToken,
+    true
+  );
+  if (rows && rows.length > 0 && targetOld) {
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row) continue;
+      const colKat = (row[1] || '').toString().trim().toLowerCase();
+      const colAcc = (row[2] || '').toString().trim().toLowerCase();
+      const colNote = (row[5] || '').toString().trim().toLowerCase();
 
-        const isMatch =
-          colAcc === targetOld ||
-          (colKat.includes('investasi') && (colAcc === targetOld || colNote.includes(targetOld)));
+      const isMatch =
+        colAcc === targetOld ||
+        (colKat.includes('investasi') && (colAcc === targetOld || colNote.includes(targetOld)));
 
-        if (isMatch) {
-          const rowNumber = i + 1;
-          await updateCellInSheet(spreadsheetId, sheetName, `C${rowNumber}`, safeName, accessToken);
-          await updateCellInSheet(spreadsheetId, sheetName, `E${rowNumber}`, safeAmount, accessToken);
-          return { updated: true, rowIndex: rowNumber };
-        }
+      if (isMatch) {
+        const rowNumber = i + 1;
+        await batchUpdateSheetValues(
+          spreadsheetId,
+          [
+            { range: formatSheetRange(sheetName, `C${rowNumber}`), values: [[safeName]] },
+            { range: formatSheetRange(sheetName, `E${rowNumber}`), values: [[safeAmount]] }
+          ],
+          accessToken
+        );
+        return { updated: true, rowIndex: rowNumber };
       }
     }
-  } catch (e) {
-    console.warn('Error searching for existing investment row:', e);
   }
 
-  // 2. If not found in rows, append as a new investment row so Google Sheet holds this asset!
+  // 2. If not found in rows, append as a new investment row so Google Sheet holds this asset
   const newTx: Omit<Transaction, 'id'> = {
     bulan: sheetName,
     kategori: 'Investasi',
@@ -1461,8 +1746,203 @@ export async function syncAssetToSheet(
 }
 
 /**
- * Synchronizes budget category title/target/saldo edits to Google Sheets bi-directionally.
- * Finds the corresponding cell in the "Jenis Budgeting" table (or A1:N100 grid) and updates it.
+ * Deletes an investment asset row from a monthly sheet (fallback when no INVESTMENT tab exists).
+ */
+export async function deleteAssetFromSheet(
+  spreadsheetId: string,
+  sheetName: string,
+  assetName: string,
+  accessToken: string
+): Promise<boolean> {
+  const target = assetName.trim().toLowerCase();
+  const rows = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'A1:F500'),
+    accessToken,
+    true
+  );
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) continue;
+    const colKat = (row[1] || '').toString().trim().toLowerCase();
+    const colAcc = (row[2] || '').toString().trim().toLowerCase();
+    const colNote = (row[5] || '').toString().trim().toLowerCase();
+    if (colAcc === target && (colKat.includes('investasi') || colNote.includes('aset investasi'))) {
+      await clearRowInSheet(spreadsheetId, sheetName, i + 1, accessToken);
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Internal helper to locate the "Jenis Budgeting" header and column indices in A1:N100.
+ */
+function findBudgetTableLayout(grid: string[][]): {
+  headerRow: number;
+  nameCol: number;
+  saldoAwalCol: number;
+  budgetingCol: number;
+  endCol: number;
+} | null {
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r];
+    if (!row) continue;
+    for (let c = 5; c < row.length; c++) {
+      const text = (row[c] || '').toString().trim().toLowerCase();
+      if (
+        text === 'jenis budgeting' ||
+        text === 'pos budgeting' ||
+        text.includes('jenis budgeting') ||
+        text.includes('alokasi budgeting')
+      ) {
+        let saldoAwalCol = -1;
+        let budgetingCol = -1;
+        for (let hc = c + 1; hc < Math.min(row.length, c + 9); hc++) {
+          const hText = (row[hc] || '').toString().trim().toLowerCase();
+          if (
+            saldoAwalCol === -1 &&
+            (hText.includes('saldo awal') ||
+              hText.includes('s. awal') ||
+              hText.includes('saldo bulan lalu') ||
+              hText.includes('sisa saldo bulan lalu') ||
+              hText.includes('sisa bulan lalu') ||
+              hText.includes('saldo lalu') ||
+              hText.includes('carry over'))
+          ) {
+            saldoAwalCol = hc;
+          } else if (
+            budgetingCol === -1 &&
+            (hText === 'budgeting' ||
+              hText.includes('budgeting') ||
+              hText.includes('target') ||
+              hText.includes('plafon') ||
+              hText.includes('alokasi') ||
+              hText.includes('kuota') ||
+              hText.includes('jatah')) &&
+            !hText.includes('jenis') &&
+            !hText.includes('total')
+          ) {
+            budgetingCol = hc;
+          }
+        }
+        if (saldoAwalCol === -1) saldoAwalCol = c + 1;
+        if (budgetingCol === -1) budgetingCol = c + 2;
+        return {
+          headerRow: r,
+          nameCol: c,
+          saldoAwalCol,
+          budgetingCol,
+          endCol: c + 6
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Adds a new budget envelope row to the "Jenis Budgeting" table in Google Sheets.
+ */
+export async function syncAddBudgetToSheet(
+  spreadsheetId: string,
+  sheetName: string,
+  budget: { nama: string; saldoAwal?: number; budgeting?: number; targetBulanan?: number },
+  accessToken: string
+): Promise<{ success: boolean; cell?: string; row?: number }> {
+  const grid = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'A1:N100'),
+    accessToken,
+    true
+  );
+
+  const layout = findBudgetTableLayout(grid);
+  if (!layout) {
+    throw new SheetsApiError(
+      `Tabel "Jenis Budgeting" tidak ditemukan di tab ${sheetName}. Pastikan tab memiliki header "Jenis Budgeting".`,
+      404
+    );
+  }
+
+  // Find the first empty row below the header (stop before any Total/Grand Total row)
+  let insertRow0Based = layout.headerRow + 1;
+  let hitTotalRow = false;
+  for (let r = layout.headerRow + 1; r < grid.length; r++) {
+    const val = (grid[r]?.[layout.nameCol] || '').toString().trim();
+    const low = val.toLowerCase();
+    if (!val) {
+      insertRow0Based = r;
+      break;
+    }
+    if (low.startsWith('total') || low.startsWith('grand total') || low.startsWith('nama akun') || low.startsWith('dana darurat')) {
+      insertRow0Based = r;
+      hitTotalRow = true;
+      break;
+    }
+    insertRow0Based = r + 1;
+  }
+
+  // If a Total row sits right below the last budget item, shift cells down ONLY in the budget table columns (never breaking A:F)
+  if (hitTotalRow) {
+    const details = await getSpreadsheetDetails(spreadsheetId, accessToken);
+    const sheetMeta = (details.sheets || []).find(
+      (s: any) => (s.properties?.title || '').toLowerCase() === sheetName.toLowerCase()
+    );
+    const numericSheetId = sheetMeta?.properties?.sheetId;
+    if (typeof numericSheetId === 'number') {
+      const insertRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          requests: [
+            {
+              insertRange: {
+                range: {
+                  sheetId: numericSheetId,
+                  startRowIndex: insertRow0Based,
+                  endRowIndex: insertRow0Based + 1,
+                  startColumnIndex: layout.nameCol,
+                  endColumnIndex: layout.endCol + 1
+                },
+                shiftDimension: 'ROWS'
+              }
+            }
+          ]
+        })
+      });
+      if (!insertRes.ok) {
+        throw await createSheetsApiError(insertRes, 'Gagal menyisipkan baris budget baru di Google Sheets');
+      }
+    }
+  }
+
+  const rowNum = insertRow0Based + 1;
+  const nameCell = `${colIndexToA1(layout.nameCol)}${rowNum}`;
+  const saldoAwalCell = `${colIndexToA1(layout.saldoAwalCol)}${rowNum}`;
+  const budgetingCell = `${colIndexToA1(layout.budgetingCol)}${rowNum}`;
+  const monthlyVal = Math.round(Number(budget.budgeting ?? budget.targetBulanan) || 0);
+  const saldoAwalVal = Math.round(Number(budget.saldoAwal) || 0);
+
+  await batchUpdateSheetValues(
+    spreadsheetId,
+    [
+      { range: formatSheetRange(sheetName, nameCell), values: [[budget.nama.trim()]] },
+      { range: formatSheetRange(sheetName, saldoAwalCell), values: [[saldoAwalVal]] },
+      { range: formatSheetRange(sheetName, budgetingCell), values: [[monthlyVal]] }
+    ],
+    accessToken
+  );
+
+  return { success: true, cell: nameCell, row: rowNum };
+}
+
+/**
+ * Synchronizes budget category title, monthly target, and initial balance edits to Google Sheets bi-directionally.
+ * Accurately updates Name, Saldo Awal, and Budgeting columns without overwriting adjacent columns.
  */
 export async function syncBudgetToSheet(
   spreadsheetId: string,
@@ -1471,59 +1951,190 @@ export async function syncBudgetToSheet(
   newBudgetName: string,
   newTarget?: number,
   knownCell?: string,
-  accessToken?: string
+  accessToken?: string,
+  newSaldoAwal?: number
 ): Promise<{ success: boolean; cell?: string }> {
-  if (!accessToken) return { success: false };
+  if (!accessToken) {
+    throw new SheetsApiError('Izin tulis Google Sheets dibutuhkan.', 401);
+  }
 
   const targetOld = oldBudgetName.trim().toLowerCase();
   const safeNewName = newBudgetName.trim();
 
-  // If knownCell is provided, try updating it first
+  const grid = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'A1:N100'),
+    accessToken,
+    true
+  );
+
+  const layout = findBudgetTableLayout(grid);
+
+  let targetRow1Based = -1;
+  let nameCol = layout ? layout.nameCol : -1;
+
+  // 1. Parse knownCell if provided (e.g. "H18") and verify it matches
   if (knownCell) {
-    try {
-      await updateCellInSheet(spreadsheetId, sheetName, knownCell, safeNewName, accessToken);
-      return { success: true, cell: knownCell };
-    } catch (e) {
-      console.warn(`Known cell update at ${knownCell} failed, falling back to grid search:`, e);
-    }
-  }
-
-  // Scan A1:N100 grid to locate the budget category title cell
-  try {
-    const grid = await fetchSheetValues(spreadsheetId, formatSheetRange(sheetName, 'A1:N100'), accessToken);
-    if (grid && grid.length > 0) {
-      for (let r = 0; r < grid.length; r++) {
-        const row = grid[r];
-        if (!row) continue;
-        for (let c = 0; c < row.length; c++) {
-          const val = (row[c] || '').toString().trim().toLowerCase();
-          if (
-            val === targetOld ||
-            (targetOld.includes('dating') && val.includes('dating')) ||
-            (targetOld.includes('listrik') && val.includes('listrik')) ||
-            (targetOld.includes('entertainment') && val.includes('entertainment')) ||
-            (targetOld.includes('transport') && val.includes('transport'))
-          ) {
-            const colLetter = colIndexToA1(c);
-            const cellA1 = `${colLetter}${r + 1}`;
-            await updateCellInSheet(spreadsheetId, sheetName, cellA1, safeNewName, accessToken);
-
-            // If newTarget provided, update target in the next column
-            if (newTarget !== undefined && newTarget > 0) {
-              const targetColLetter = colIndexToA1(c + 1);
-              const targetCellA1 = `${targetColLetter}${r + 1}`;
-              await updateCellInSheet(spreadsheetId, sheetName, targetCellA1, Math.round(newTarget), accessToken).catch(() => {});
-            }
-
-            return { success: true, cell: cellA1 };
-          }
-        }
+    const match = knownCell.match(/^([A-Z]+)(\d+)$/i);
+    if (match) {
+      const rowNum = parseInt(match[2], 10);
+      let colIdx = 0;
+      const letters = match[1].toUpperCase();
+      for (let i = 0; i < letters.length; i++) {
+        colIdx = colIdx * 26 + (letters.charCodeAt(i) - 64);
+      }
+      colIdx -= 1;
+      const existingVal = (grid[rowNum - 1]?.[colIdx] || '').toString().trim().toLowerCase();
+      if (existingVal && (existingVal === targetOld || existingVal.includes(targetOld) || targetOld.includes(existingVal))) {
+        targetRow1Based = rowNum;
+        nameCol = colIdx;
       }
     }
-  } catch (err) {
-    console.warn('Error syncing budget title to Google Sheet:', err);
   }
 
-  return { success: false };
+  // 2. Otherwise search in the budget table (or full grid cols 5..13)
+  if (targetRow1Based === -1) {
+    const startR = layout ? layout.headerRow + 1 : 0;
+    for (let r = startR; r < grid.length; r++) {
+      const row = grid[r];
+      if (!row) continue;
+      const colsToCheck = layout ? [layout.nameCol] : Array.from({ length: Math.max(0, row.length - 5) }, (_, idx) => idx + 5);
+      for (const c of colsToCheck) {
+        const val = (row[c] || '').toString().trim().toLowerCase();
+        if (
+          val === targetOld ||
+          (targetOld.includes('dating') && val.includes('dating')) ||
+          (targetOld.includes('listrik') && val.includes('listrik')) ||
+          (targetOld.includes('entertainment') && val.includes('entertainment')) ||
+          (targetOld.includes('transport') && val.includes('transport'))
+        ) {
+          targetRow1Based = r + 1;
+          nameCol = c;
+          break;
+        }
+      }
+      if (targetRow1Based !== -1) break;
+    }
+  }
+
+  if (targetRow1Based === -1 || nameCol === -1) {
+    throw new SheetsApiError(
+      `Pos budgeting "${oldBudgetName}" tidak ditemukan di tab ${sheetName}.`,
+      404
+    );
+  }
+
+  const saldoAwalCol = layout ? layout.saldoAwalCol : nameCol + 1;
+  const budgetingCol = layout ? layout.budgetingCol : nameCol + 2;
+  const nameCellA1 = `${colIndexToA1(nameCol)}${targetRow1Based}`;
+
+  const updates: Array<{ range: string; values: any[][] }> = [
+    { range: formatSheetRange(sheetName, nameCellA1), values: [[safeNewName]] }
+  ];
+
+  if (newSaldoAwal !== undefined) {
+    const saldoCellA1 = `${colIndexToA1(saldoAwalCol)}${targetRow1Based}`;
+    updates.push({
+      range: formatSheetRange(sheetName, saldoCellA1),
+      values: [[Math.round(Number(newSaldoAwal) || 0)]]
+    });
+  }
+
+  if (newTarget !== undefined) {
+    const targetCellA1 = `${colIndexToA1(budgetingCol)}${targetRow1Based}`;
+    updates.push({
+      range: formatSheetRange(sheetName, targetCellA1),
+      values: [[Math.round(Number(newTarget) || 0)]]
+    });
+  }
+
+  await batchUpdateSheetValues(spreadsheetId, updates, accessToken);
+  return { success: true, cell: nameCellA1 };
+}
+
+/**
+ * Deletes/clears a budget category row from the "Jenis Budgeting" table in Google Sheets.
+ */
+export async function syncDeleteBudgetFromSheet(
+  spreadsheetId: string,
+  sheetName: string,
+  budgetName: string,
+  knownCell: string | undefined,
+  accessToken: string
+): Promise<boolean> {
+  const targetLower = budgetName.trim().toLowerCase();
+  const grid = await fetchSheetValues(
+    spreadsheetId,
+    formatSheetRange(sheetName, 'A1:N100'),
+    accessToken,
+    true
+  );
+
+  const layout = findBudgetTableLayout(grid);
+  let targetRow1Based = -1;
+  let startCol = layout ? layout.nameCol : 7;
+  let endCol = layout ? layout.endCol : 13;
+
+  if (knownCell) {
+    const match = knownCell.match(/^([A-Z]+)(\d+)$/i);
+    if (match) {
+      const rowNum = parseInt(match[2], 10);
+      let colIdx = 0;
+      const letters = match[1].toUpperCase();
+      for (let i = 0; i < letters.length; i++) {
+        colIdx = colIdx * 26 + (letters.charCodeAt(i) - 64);
+      }
+      colIdx -= 1;
+      const existingVal = (grid[rowNum - 1]?.[colIdx] || '').toString().trim().toLowerCase();
+      if (existingVal === targetLower) {
+        targetRow1Based = rowNum;
+        startCol = colIdx;
+        endCol = Math.max(endCol, colIdx + 6);
+      }
+    }
+  }
+
+  if (targetRow1Based === -1) {
+    const startR = layout ? layout.headerRow + 1 : 0;
+    for (let r = startR; r < grid.length; r++) {
+      const row = grid[r];
+      if (!row) continue;
+      const colsToCheck = layout ? [layout.nameCol] : Array.from({ length: Math.max(0, row.length - 5) }, (_, idx) => idx + 5);
+      for (const c of colsToCheck) {
+        const val = (row[c] || '').toString().trim().toLowerCase();
+        if (val === targetLower) {
+          targetRow1Based = r + 1;
+          startCol = c;
+          endCol = Math.max(endCol, c + 6);
+          break;
+        }
+      }
+      if (targetRow1Based !== -1) break;
+    }
+  }
+
+  if (targetRow1Based === -1) {
+    return false;
+  }
+
+  const clearRange = formatSheetRange(
+    sheetName,
+    `${colIndexToA1(startCol)}${targetRow1Based}:${colIndexToA1(endCol)}${targetRow1Based}`
+  );
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(clearRange)}:clear`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({})
+    }
+  );
+  if (!res.ok) {
+    throw await createSheetsApiError(res, `Gagal menghapus pos budgeting "${budgetName}" dari Google Sheets`);
+  }
+  return true;
 }
 

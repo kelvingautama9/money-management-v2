@@ -27,6 +27,7 @@ import { getAccessToken } from '../lib/firebase';
 
 interface ProjectSyncManagerProps {
   user: User | PersistedUser | null;
+  hasWriteToken?: boolean;
   currentSpreadsheetId: string;
   currentSheetName: string;
   onSaveProjectConfig: (spreadsheetId: string, sheetName: string, detectedSheets?: string[]) => void;
@@ -39,6 +40,7 @@ interface ProjectSyncManagerProps {
 
 export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
   user,
+  hasWriteToken = false,
   currentSpreadsheetId,
   currentSheetName,
   onSaveProjectConfig,
@@ -170,7 +172,10 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
       setValidationResult(null);
       const token = await getAccessToken();
       if (!token) {
-        alert('Silakan login ke Google terlebih dahulu.');
+        setValidationResult({
+          success: false,
+          error: 'Silakan login dengan akun Google terlebih dahulu untuk membuat file spreadsheet baru.'
+        });
         return;
       }
       const newSheet = await createNewProjectSpreadsheet(newFileTitle, token);
@@ -187,7 +192,10 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
       loadDriveFiles();
     } catch (err: any) {
       console.error('Create error:', err);
-      alert(`Gagal membuat project baru: ${err?.message}`);
+      setValidationResult({
+        success: false,
+        error: `Gagal membuat project baru: ${err?.message}`
+      });
     } finally {
       setIsCreatingNew(false);
     }
@@ -199,7 +207,10 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
     const idToSave = extractSpreadsheetId(rawTarget);
 
     if (!idToSave) {
-      alert('Masukkan link atau ID Google Spreadsheet terlebih dahulu.');
+      setValidationResult({
+        success: false,
+        error: 'Masukkan link atau ID Google Spreadsheet terlebih dahulu.'
+      });
       return;
     }
 
@@ -272,7 +283,7 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
               </h4>
               <span
                 className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
-                  user
+                  hasWriteToken
                     ? isBright
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
@@ -281,7 +292,7 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
                     : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
                 }`}
               >
-                {user ? 'Terautentikasi' : 'Belum Login'}
+                {hasWriteToken ? 'Akses Tulis Aktif' : user ? 'Mode Baca Saja' : 'Belum Login'}
               </span>
             </div>
             <p
@@ -289,7 +300,7 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
                 isLight ? 'text-slate-600' : isBeige ? 'text-[#554a3d]' : 'text-slate-300'
               }`}
             >
-              {user ? (
+              {hasWriteToken && user ? (
                 <span>
                   Login sebagai:{' '}
                   <strong className={isLight ? 'text-slate-900' : isBeige ? 'text-[#29231c]' : 'text-white'}>
@@ -297,13 +308,13 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
                   </strong>
                 </span>
               ) : (
-                'Masuk dengan akun Google yang memiliki file spreadsheet target'
+                'Login dengan akun Google (Editor) agar tambah, edit, & hapus mutasi tersingkron ke Google Sheet.'
               )}
             </p>
           </div>
         </div>
 
-        {!user ? (
+        {!hasWriteToken ? (
           <button
             onClick={() => onLogin()}
             disabled={isSyncing}
@@ -323,7 +334,7 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
                 <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
               </svg>
             )}
-            <span>{isSyncing ? 'Membuka Login...' : 'Sign in with Google'}</span>
+            <span>{isSyncing ? 'Membuka Login...' : 'Login Google (Aktifkan Tulis)'}</span>
           </button>
         ) : (
           <div className="flex items-center gap-2">
@@ -335,7 +346,7 @@ export const ProjectSyncManager: React.FC<ProjectSyncManagerProps> = ({
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Siap Sinkron</span>
+              <span>Siap Sinkron 2-Arah</span>
             </div>
             <button
               onClick={() => onLogin()}

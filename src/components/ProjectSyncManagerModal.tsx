@@ -9,6 +9,7 @@ interface ProjectSyncManagerModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: User | PersistedUser | null;
+  hasWriteToken?: boolean;
   spreadsheetId: string;
   sheetName: string;
   onSaveProjectConfig: (spreadsheetId: string, sheetName: string, detectedSheets?: string[]) => void;
@@ -22,6 +23,7 @@ export const ProjectSyncManagerModal: React.FC<ProjectSyncManagerModalProps> = (
   isOpen,
   onClose,
   user,
+  hasWriteToken,
   spreadsheetId,
   sheetName,
   onSaveProjectConfig,
@@ -146,6 +148,7 @@ export const ProjectSyncManagerModal: React.FC<ProjectSyncManagerModalProps> = (
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 custom-scrollbar">
           <ProjectSyncManager
             user={user}
+            hasWriteToken={hasWriteToken}
             currentSpreadsheetId={spreadsheetId}
             currentSheetName={sheetName}
             onSaveProjectConfig={onSaveProjectConfig}

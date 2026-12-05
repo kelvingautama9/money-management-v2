@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { GlassContainer } from './GlassContainer';
 import { GlassButton } from './GlassButton';
 import { BankLogo } from './BankLogo';
+import { ConfirmationModal } from './ConfirmationModal';
 import { GlassSettings, AccountBalance, Transaction } from '../types';
 import { AVAILABLE_ACCOUNTS } from '../data/initialData';
 import { formatRupiah } from '../lib/sheetsApi';
@@ -14,6 +15,7 @@ import {
   ArrowRightLeft,
   PieChart,
   CheckCircle2,
+  AlertCircle,
   TrendingDown,
   TrendingUp,
   Plus,
@@ -30,9 +32,9 @@ interface AccountsPageProps {
   transactions: Transaction[];
   totalNetWorth?: number;
   totalInvestment?: number;
-  onAddAccount?: (account: AccountBalance) => void;
-  onEditAccount?: (oldName: string, updated: AccountBalance) => void;
-  onDeleteAccount?: (name: string) => void;
+  onAddAccount?: (account: AccountBalance) => Promise<void> | void;
+  onEditAccount?: (oldName: string, updated: AccountBalance) => Promise<void> | void;
+  onDeleteAccount?: (name: string) => Promise<void> | void;
 }
 
 export const AccountsPage: React.FC<AccountsPageProps> = ({
@@ -52,10 +54,15 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [transferSuccess, setTransferSuccess] = useState<string | null>(null);
+  const [transferError, setTransferError] = useState<string | null>(null);
 
   // Modals
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<AccountBalance | null>(null);
+  const [deletingAccountName, setDeletingAccountName] = useState<string | null>(null);
+  const [isAccountSaving, setIsAccountSaving] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
 
   // Form states
   const [formName, setFormName] = useState('');
@@ -76,25 +83,26 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
   const handleExecuteTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
+    setTransferError(null);
     const numericAmount = parseFloat(amount.replace(/[^0-9.-]/g, ''));
     if (isNaN(numericAmount) || numericAmount <= 0) {
-      alert('Masukkan nominal transfer yang valid.');
+      setTransferError('Masukkan nominal transfer yang valid.');
       return;
     }
     if (fromAcc === toAcc) {
-      alert('Rekening sumber dan rekening tujuan tidak boleh sama.');
+      setTransferError('Rekening sumber dan rekening tujuan tidak boleh sama.');
       return;
     }
 
     try {
       setIsSubmitting(true);
       await onTransfer(fromAcc, toAcc, numericAmount, note || `Transfer internal dari ${fromAcc} ke ${toAcc}`);
-      setTransferSuccess(`Berhasil memindahkan ${formatRupiah(numericAmount)} dari ${fromAcc} ke ${toAcc}!`);
+      setTransferSuccess(`Berhasil memindahkan ${formatRupiah(numericAmount)} dari ${fromAcc} ke ${toAcc} & tersingkron ke Google Sheet!`);
       setAmount('');
       setNote('');
       setTimeout(() => setTransferSuccess(null), 5000);
     } catch (err: any) {
-      alert(`Gagal transfer: ${err.message}`);
+      setTransferError(`Gagal transfer: ${err?.message || 'Periksa izin Google Sheets.'}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -112,6 +120,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
   const handleOpenAdd = () => {
     triggerHaptic('light');
+    setModalError(null);
     setFormName('');
     setFormSaldoAwal('0');
     setFormTotalSaldo('0');
@@ -120,19 +129,21 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
   const handleOpenEdit = (acc: AccountBalance) => {
     triggerHaptic('light');
+    setModalError(null);
     setEditingAccount(acc);
     setFormName(acc.nama);
     setFormSaldoAwal((acc.saldoAwal ?? 0).toString());
     setFormTotalSaldo(acc.totalSaldo.toString());
   };
 
-  const handleSaveAdd = (e: React.FormEvent) => {
+  const handleSaveAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     const cleanName = formName.trim();
     const cleanSaldoAwal = parseFloat(formSaldoAwal.replace(/[^0-9.-]/g, '')) || 0;
     const cleanTotal = parseFloat(formTotalSaldo.replace(/[^0-9.-]/g, '')) || cleanSaldoAwal;
     if (!cleanName) {
-      alert('Masukkan nama rekening atau wallet.');
+      setModalError('Masukkan nama rekening atau wallet.');
       return;
     }
 
@@ -142,19 +153,28 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
       totalSaldo: cleanTotal
     };
 
-    onAddAccount?.(newAcc);
-    triggerHaptic('success');
-    setIsAddModalOpen(false);
+    try {
+      setIsAccountSaving(true);
+      await onAddAccount?.(newAcc);
+      triggerHaptic('success');
+      setIsAddModalOpen(false);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setModalError(err?.message || 'Gagal menambah rekening ke Google Sheets.');
+    } finally {
+      setIsAccountSaving(false);
+    }
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAccount) return;
+    setModalError(null);
     const cleanName = formName.trim();
     const cleanSaldoAwal = parseFloat(formSaldoAwal.replace(/[^0-9.-]/g, '')) || 0;
     const cleanTotal = parseFloat(formTotalSaldo.replace(/[^0-9.-]/g, '')) || cleanSaldoAwal;
     if (!cleanName) {
-      alert('Masukkan nama rekening atau wallet.');
+      setModalError('Masukkan nama rekening atau wallet.');
       return;
     }
 
@@ -165,16 +185,40 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
       totalSaldo: cleanTotal
     };
 
-    onEditAccount?.(editingAccount.nama, updated);
-    triggerHaptic('success');
-    setEditingAccount(null);
+    try {
+      setIsAccountSaving(true);
+      await onEditAccount?.(editingAccount.nama, updated);
+      triggerHaptic('success');
+      setEditingAccount(null);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setModalError(err?.message || 'Gagal memperbarui rekening di Google Sheets.');
+    } finally {
+      setIsAccountSaving(false);
+    }
   };
 
   const handleDelete = (name: string) => {
-    if (confirm(`Yakin ingin menghapus rekening/wallet "${name}"?`)) {
+    triggerHaptic('light');
+    setPageError(null);
+    setDeletingAccountName(name);
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!deletingAccountName) return;
+    try {
+      setIsAccountSaving(true);
+      setPageError(null);
+      await onDeleteAccount?.(deletingAccountName);
       triggerHaptic('warning');
-      onDeleteAccount?.(name);
+      setDeletingAccountName(null);
       setEditingAccount(null);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setDeletingAccountName(null);
+      setPageError(err?.message || 'Gagal menghapus rekening dari Google Sheets.');
+    } finally {
+      setIsAccountSaving(false);
     }
   };
 
@@ -226,6 +270,18 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
             <span>Tambah Rekening / Wallet</span>
           </button>
         </div>
+
+        {pageError && (
+          <div className="mb-3 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-300 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{pageError}</span>
+            </div>
+            <button onClick={() => setPageError(null)} className="font-bold opacity-75 hover:opacity-100 cursor-pointer">
+              Tutup
+            </button>
+          </div>
+        )}
 
         {accounts.length > 0 ? (
           <GlassContainer settings={settings} className="px-4 sm:px-5 py-1 divide-y divide-current/10">
@@ -342,10 +398,19 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
         {transferSuccess && (
           <div className={`mb-4 p-3 rounded-xl border text-xs flex items-center gap-2 ${
-            isLight ? 'bg-slate-100 border-slate-300 text-slate-800' : 'bg-emerald-500/20 border-emerald-400/30 text-emerald-300'
+            isLight ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-emerald-500/20 border-emerald-400/30 text-emerald-300'
           }`}>
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{transferSuccess}</span>
+          </div>
+        )}
+
+        {transferError && (
+          <div className={`mb-4 p-3 rounded-xl border text-xs flex items-center gap-2 ${
+            isLight ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-rose-500/15 border-rose-400/30 text-rose-300'
+          }`}>
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{transferError}</span>
           </div>
         )}
 
@@ -457,6 +522,12 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
             </div>
 
             <form onSubmit={handleSaveAdd} className="space-y-3.5 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-slate-300 block mb-1 font-medium">Nama Rekening / E-Wallet:</label>
                 <input
@@ -494,6 +565,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
               <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
                 <button
                   type="button"
+                  disabled={isAccountSaving}
                   onClick={() => setIsAddModalOpen(false)}
                   className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs transition"
                 >
@@ -501,9 +573,10 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs shadow-md transition active:scale-95"
+                  disabled={isAccountSaving}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs shadow-md transition active:scale-95 disabled:opacity-50"
                 >
-                  Simpan Rekening
+                  {isAccountSaving ? 'Menyimpan ke Sheet...' : 'Simpan Rekening'}
                 </button>
               </div>
             </form>
@@ -529,6 +602,12 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-slate-300 block mb-1 font-medium">Nama Rekening / Wallet:</label>
                 <input
@@ -563,14 +642,16 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
               <div className="flex justify-between items-center pt-3 border-t border-white/10">
                 <button
                   type="button"
+                  disabled={isAccountSaving}
                   onClick={() => handleDelete(editingAccount.nama)}
-                  className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs transition"
+                  className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs transition disabled:opacity-50"
                 >
                   Hapus Rekening
                 </button>
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    disabled={isAccountSaving}
                     onClick={() => setEditingAccount(null)}
                     className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs transition"
                   >
@@ -578,15 +659,31 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md transition active:scale-95"
+                    disabled={isAccountSaving}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md transition active:scale-95 disabled:opacity-50"
                   >
-                    Perbarui Rekening
+                    {isAccountSaving ? 'Menyimpan...' : 'Perbarui Rekening'}
                   </button>
                 </div>
               </div>
             </form>
           </div>
         </div>
+      )}
+
+      {/* Delete Account Confirmation Modal */}
+      {deletingAccountName && (
+        <ConfirmationModal
+          isOpen={Boolean(deletingAccountName)}
+          title="Hapus Rekening / Wallet"
+          message={`Yakin ingin menghapus rekening/wallet "${deletingAccountName}" dan menyinkronkannya ke Google Sheets?`}
+          confirmLabel={isAccountSaving ? 'Menghapus...' : 'Hapus'}
+          cancelLabel="Batal"
+          variant="danger"
+          settings={settings}
+          onConfirm={handleConfirmDeleteAccount}
+          onCancel={() => !isAccountSaving && setDeletingAccountName(null)}
+        />
       )}
     </div>
   );
