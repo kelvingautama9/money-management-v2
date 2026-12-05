@@ -276,7 +276,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
             </div>
 
             {/* Highlighted Total Balance + Clean Percentage Text (Strictly NO container badge) */}
-            <div className="flex items-baseline flex-wrap gap-3">
+            <div className="flex items-baseline flex-wrap gap-3 pb-2 border-b border-current/10">
               <h2 className="text-3xl sm:text-4xl font-black tracking-tight font-mono tabular-nums leading-none">
                 {displayMoney(totalAset)}
               </h2>
@@ -296,51 +296,6 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                   <span className="text-[11px] font-medium opacity-60">(MoM)</span>
                 </span>
               )}
-            </div>
-
-            {/* 2 Side-by-Side Summary Items Separated Only by Clean Line (No box containers) */}
-            <div className="border-y border-current/10 py-3 grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-current/10">
-              <div
-                onClick={() => onNavigate?.('accounts')}
-                className="pb-2.5 sm:pb-0 sm:pr-4 flex items-center gap-3 cursor-pointer group"
-              >
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    isDark ? 'bg-blue-950/60 text-blue-400' : 'bg-[#eff6ff] text-[#2563eb]'
-                  }`}
-                >
-                  <CreditCard className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 block truncate">
-                    Kas & Rekening
-                  </span>
-                  <span className="text-sm sm:text-base font-black font-mono tabular-nums block truncate mt-0.5 group-hover:text-[#2563eb] transition-colors">
-                    {displayMoney(cashStandbyDanaDarurat)}
-                  </span>
-                </div>
-              </div>
-
-              <div
-                onClick={() => onNavigate?.('portfolio')}
-                className="pt-2.5 sm:pt-0 sm:pl-4 flex items-center gap-3 cursor-pointer group"
-              >
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    isDark ? 'bg-indigo-950/60 text-indigo-400' : 'bg-[#eef2ff] text-[#4f46e5]'
-                  }`}
-                >
-                  <PieChart className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 block truncate">
-                    Investasi ({wealthRatios.investedPct}%)
-                  </span>
-                  <span className="text-sm sm:text-base font-black font-mono tabular-nums block truncate mt-0.5 group-hover:text-[#4f46e5] transition-colors">
-                    {displayMoney(totalInvestment)}
-                  </span>
-                </div>
-              </div>
             </div>
           </div>
 

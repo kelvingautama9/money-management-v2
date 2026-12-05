@@ -370,14 +370,14 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
   return (
     <div className="w-full max-w-4xl mx-auto px-2 sm:px-4 py-2 space-y-6">
-      {/* 1. URUTAN PERTAMA: FOKUS INPUT TRANSAKSI & MUTASI (Minimalist Action Header) */}
+      {/* 1. URUTAN PERTAMA: FOKUS INPUT TRANSAKSI & MUTASI */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-current/10">
         <div>
           <h1 className={`text-base sm:text-lg font-extrabold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Input Transaksi & Mutasi
           </h1>
-          <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-            Periode Aktif: <strong className={isLight ? 'text-slate-800' : 'text-slate-200'}>{currentSheetName}</strong> • {transactions.length} baris tercatat
+          <p className={`text-xs font-bold uppercase tracking-wider mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+            {currentSheetName}
           </p>
         </div>
 
@@ -409,57 +409,55 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
         </div>
       )}
 
-      {/* 2. URUTAN KEDUA (DI BAWAH INPUT TRANSAKSI): PEMASUKAN, PENGELUARAN, MUTASI INTERNAL, ARUS KAS BERSIH (Tanpa Box Container) */}
-      <div className="py-3.5 border-b border-current/10 grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-4 sm:gap-x-0 sm:divide-x divide-current/10">
+      {/* 2. URUTAN KEDUA: PEMASUKAN, PENGELUARAN, ARUS KAS BERSIH (Compact 3-Col Mobile & Desktop Strip) */}
+      <div className="py-3 border-b border-current/10 grid grid-cols-3 divide-x divide-current/10">
         {/* Pemasukan */}
-        <div className="sm:pr-4">
-          <div className="flex items-center gap-1.5 mb-1">
-            <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Pemasukan
-            </span>
-          </div>
-          <span className={`text-sm sm:text-base font-mono font-black truncate block tabular-nums ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+        <div className="pr-2.5 sm:pr-5 min-w-0">
+          <span
+            className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider block mb-0.5 truncate ${
+              isDark ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            Pemasukan
+          </span>
+          <span
+            className={`text-xs sm:text-base lg:text-lg font-mono font-extrabold tracking-tight truncate block tabular-nums ${
+              isDark ? 'text-emerald-400' : 'text-emerald-700'
+            }`}
+          >
             {formatRupiah(totalIncome)}
           </span>
         </div>
 
         {/* Pengeluaran */}
-        <div className="sm:px-4">
-          <div className="flex items-center gap-1.5 mb-1">
-            <ArrowUpRight className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Pengeluaran
-            </span>
-          </div>
-          <span className={`text-sm sm:text-base font-mono font-black truncate block tabular-nums ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>
+        <div className="px-2.5 sm:px-5 min-w-0">
+          <span
+            className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider block mb-0.5 truncate ${
+              isDark ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            Pengeluaran
+          </span>
+          <span
+            className={`text-xs sm:text-base lg:text-lg font-mono font-extrabold tracking-tight truncate block tabular-nums ${
+              isDark ? 'text-rose-400' : 'text-rose-700'
+            }`}
+          >
             {formatRupiah(totalExpense)}
           </span>
         </div>
 
-        {/* Mutasi Internal */}
-        <div className="sm:px-4">
-          <div className="flex items-center gap-1.5 mb-1">
-            <ArrowRightLeft className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`} />
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Mutasi Internal
-            </span>
-          </div>
-          <span className={`text-sm sm:text-base font-mono font-black truncate block tabular-nums ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-            {formatRupiah(totalTransfers)}
-          </span>
-        </div>
-
         {/* Arus Kas Bersih */}
-        <div className="sm:pl-4">
-          <div className="flex items-center gap-1.5 mb-1">
-            <Wallet className={`w-3.5 h-3.5 shrink-0 ${freeCashflow >= 0 ? 'text-blue-500' : 'text-rose-500'}`} />
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Arus Kas Bersih
-            </span>
-          </div>
+        <div className="pl-2.5 sm:pl-5 min-w-0">
           <span
-            className={`text-sm sm:text-base font-mono font-black truncate block tabular-nums ${
+            className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider block mb-0.5 truncate ${
+              isDark ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            Arus Kas Bersih
+          </span>
+          <span
+            className={`text-xs sm:text-base lg:text-lg font-mono font-extrabold tracking-tight truncate block tabular-nums ${
               freeCashflow >= 0
                 ? isDark
                   ? 'text-white'
@@ -474,47 +472,28 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
         </div>
       </div>
 
-      {/* 3. URUTAN KETIGA: DAFTAR MUTASI & RIWAYAT TRANSAKSI (Clean Minimalism Tanpa Container, Isi Tetap Sama) */}
-      <div className="space-y-4">
-        {/* Header Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className={`text-sm sm:text-base font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Riwayat Mutasi Transaksi
-            </h2>
-            <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Total {transactions.length} baris tercatat pada periode {currentSheetName}
-            </p>
-          </div>
+      {/* 3. URUTAN KETIGA: RIWAYAT MUTASI (Clean Minimalism Tanpa Container) */}
+      <div className="space-y-3.5">
+        {/* Header Toolbar: Riwayat Mutasi + Icon Refresh di Samping Kanan */}
+        <div className="flex items-center justify-between gap-2">
+          <h2 className={`text-sm sm:text-base font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+            Riwayat Mutasi
+          </h2>
 
-          <div className="flex items-center gap-3 flex-wrap">
+          {onSyncGoogleSheet && (
             <button
-              onClick={handleExportCSV}
-              className={`py-1.5 text-xs font-bold flex items-center gap-1.5 transition hover:underline cursor-pointer ${
-                isLight ? 'text-slate-700 hover:text-slate-950' : 'text-slate-300 hover:text-white'
-              }`}
-              title="Unduh data mutasi sebagai CSV"
+              onClick={() => {
+                triggerHaptic('light');
+                onSyncGoogleSheet();
+              }}
+              disabled={isSyncing}
+              className="p-1.5 text-[#2563eb] dark:text-blue-400 hover:opacity-75 transition disabled:opacity-40 cursor-pointer shrink-0"
+              title="Refresh sinkronisasi Google Sheet"
+              aria-label="Refresh sinkronisasi"
             >
-              <Download className="w-3.5 h-3.5 text-blue-500" />
-              <span>Export CSV</span>
+              <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
             </button>
-
-            {onSyncGoogleSheet && (
-              <button
-                onClick={() => {
-                  triggerHaptic('light');
-                  onSyncGoogleSheet();
-                }}
-                disabled={isSyncing}
-                className={`py-1.5 text-xs font-bold flex items-center gap-1.5 transition hover:underline disabled:opacity-50 cursor-pointer ${
-                  isLight ? 'text-blue-700 hover:text-blue-900' : 'text-blue-400 hover:text-blue-300'
-                }`}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>Sync Sheet</span>
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
         {/* Filter & Search Bar */}
@@ -687,34 +666,34 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
         </div>
       </div>
 
-      {/* POPUP INPUT BERKALA (4-STEP WIZARD MODAL) */}
+      {/* POPUP INPUT BERKALA (MODERN FROSTED GLASS, ZERO AI SLOP) */}
       {isInputPopupOpen && (
-        <div className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-3 sm:p-4 bg-slate-950/35 backdrop-blur-md animate-in fade-in duration-150">
           <div
-            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl relative flex flex-col max-h-[90dvh] overflow-y-auto ${
+            className={`w-full max-w-md rounded-2xl border p-5 relative flex flex-col max-h-[88dvh] overflow-y-auto backdrop-blur-2xl ${
               isDark
-                ? 'bg-[#131822] border-[#263042] text-[#f8fafc]'
-                : 'bg-white border-slate-200 text-slate-900'
+                ? 'bg-[#131822]/85 border-white/15 text-[#f8fafc] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.65)]'
+                : 'bg-white/85 border-white/70 text-slate-900 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.18)]'
             }`}
           >
             {/* Popup Header + Tombol X (Cancel) di Pojok Kanan */}
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-current/10">
-              <div>
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 block">
-                  Langkah {wizardStep} dari 4
-                </span>
-                <h3 className="text-sm sm:text-base font-extrabold tracking-tight">
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-sm sm:text-base font-bold tracking-tight">
                   {wizardStep === 1 && 'Pilih Tipe Mutasi'}
                   {wizardStep === 2 && 'Pilih Kategori & Rekening'}
                   {wizardStep === 3 && 'Nominal Mutasi & Catatan'}
                   {wizardStep === 4 && 'Crosscheck & Simpan Mutasi'}
                 </h3>
+                <span className="text-xs font-mono opacity-50">
+                  {wizardStep}/4
+                </span>
               </div>
 
               <button
                 type="button"
                 onClick={handleCloseWizard}
-                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-current/10 opacity-70 hover:opacity-100 transition cursor-pointer shrink-0"
+                className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-current/10 opacity-65 hover:opacity-100 transition cursor-pointer shrink-0"
                 title="Batal & Tutup"
                 aria-label="Tutup popup"
               >
@@ -722,43 +701,17 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
               </button>
             </div>
 
-            {/* Step Progress Bar (4 Steps) */}
-            <div className="grid grid-cols-4 gap-1.5 pt-3 pb-2">
-              {[1, 2, 3, 4].map((stepNum) => {
-                const isActive = wizardStep === stepNum;
-                const isPassed = wizardStep > stepNum;
-                return (
-                  <button
-                    key={stepNum}
-                    type="button"
-                    onClick={() => {
-                      if (stepNum < wizardStep) {
-                        setWizardError(null);
-                        setWizardStep(stepNum as 1 | 2 | 3 | 4);
-                      } else if (stepNum === 4 && numericNominal > 0) {
-                        setWizardError(null);
-                        setWizardStep(4);
-                      } else if (stepNum <= 3) {
-                        setWizardError(null);
-                        setWizardStep(stepNum as 1 | 2 | 3);
-                      }
-                    }}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-[#1d4ed8]'
-                        : isPassed
-                        ? 'bg-emerald-500'
-                        : 'bg-current/15'
-                    }`}
-                    title={`Langkah ${stepNum}`}
-                  />
-                );
-              })}
+            {/* Subtle Hairline Progress Track */}
+            <div className="w-full h-0.5 bg-current/10 overflow-hidden">
+              <div
+                className="h-full bg-[#1d4ed8] transition-all duration-200"
+                style={{ width: `${(wizardStep / 4) * 100}%` }}
+              />
             </div>
 
             {/* Error Alert inside Popup */}
             {wizardError && (
-              <div className="mt-2 p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
+              <div className="mt-3 p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span className="font-medium">{wizardError}</span>
               </div>
@@ -766,12 +719,8 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
             {/* STEP 1: PILIH TIPE MUTASI (PENGELUARAN - PEMASUKAN - TRANSFER OUT - TRANSFER IN) */}
             {wizardStep === 1 && (
-              <div className="py-4 space-y-2.5">
-                <p className="text-xs opacity-70">
-                  Pilih jenis transaksi/mutasi yang ingin Anda catat pada periode <strong>{bulan}</strong>:
-                </p>
-
-                <div className="divide-y divide-current/10 border-t border-b border-current/10">
+              <div className="py-2">
+                <div className="divide-y divide-current/10">
                   {typeOptions.map((opt) => {
                     const IconComp = opt.icon;
                     const isSelected = selectedType === opt.id;
@@ -791,23 +740,23 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                             setSelectedCategory('Jajan');
                           }
                         }}
-                        className={`w-full py-3 px-2.5 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
-                          isSelected ? 'bg-blue-500/10' : 'hover:bg-current/[0.03]'
+                        className={`w-full py-3.5 px-2 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+                          isSelected ? 'bg-current/[0.04]' : 'hover:bg-current/[0.02]'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <IconComp className={`w-4 h-4 shrink-0 ${opt.accentClass}`} />
                           <div className="min-w-0">
                             <span className="text-xs sm:text-sm font-bold block">{opt.label}</span>
-                            <span className="text-[11px] opacity-65 block truncate">{opt.subtitle}</span>
+                            <span className="text-[11px] opacity-60 block truncate">{opt.subtitle}</span>
                           </div>
                         </div>
 
                         <div
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition ${
                             isSelected
                               ? 'border-[#1d4ed8] bg-[#1d4ed8]'
-                              : 'border-current/30'
+                              : 'border-current/25'
                           }`}
                         >
                           {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -824,8 +773,8 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
               <div className="py-4 space-y-4">
                 {/* Kategori Pos */}
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider opacity-75 block mb-2">
-                    1. Pilih Kategori Pos ({ getTypeLabel(selectedType) })
+                  <label className="text-xs font-bold opacity-75 block mb-2">
+                    Kategori Pos ({getTypeLabel(selectedType)})
                   </label>
                   <div className="flex flex-wrap gap-1.5">
                     {AVAILABLE_CATEGORIES.map((kat) => {
@@ -835,7 +784,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                           key={kat}
                           type="button"
                           onClick={() => handleSelectCategory(kat)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                             isSel
                               ? 'bg-[#1d4ed8] text-white border-[#1d4ed8]'
                               : 'border-current/15 hover:bg-current/5 opacity-85'
@@ -849,9 +798,9 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                 </div>
 
                 {/* Rekening / Dompet */}
-                <div className="pt-2 border-t border-current/10">
-                  <label className="text-[11px] font-bold uppercase tracking-wider opacity-75 block mb-2">
-                    2. Pilih Rekening / Dompet
+                <div className="pt-3 border-t border-current/10">
+                  <label className="text-xs font-bold opacity-75 block mb-2">
+                    Rekening / Dompet
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
                     {AVAILABLE_ACCOUNTS.map((acc) => {
@@ -864,9 +813,9 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                             triggerHaptic('selection');
                             setSelectedAccount(acc);
                           }}
-                          className={`px-3 py-2 rounded-lg border text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                          className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer ${
                             isSel
-                              ? 'border-[#1d4ed8] bg-blue-500/10 text-[#1d4ed8] dark:text-blue-300'
+                              ? 'border-[#1d4ed8] bg-[#1d4ed8]/10 text-[#1d4ed8] dark:text-blue-300 font-bold'
                               : 'border-current/15 hover:bg-current/5'
                           }`}
                         >
@@ -882,9 +831,9 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                 </div>
 
                 {/* Periode Bulan */}
-                <div className="pt-2 border-t border-current/10 flex items-center justify-between gap-3">
-                  <label className="text-xs font-bold opacity-75">
-                    Periode Tab Bulan:
+                <div className="pt-3 border-t border-current/10 flex items-center justify-between gap-3">
+                  <label className="text-xs font-semibold opacity-75">
+                    Periode Bulan
                   </label>
                   <select
                     value={normalizeMonthTitleCase(bulan)}
@@ -901,21 +850,21 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
               </div>
             )}
 
-            {/* STEP 3: NOMINAL MUTASI & CATATAN */}
+            {/* STEP 3: NOMINAL MUTASI & CATATAN (Tanpa Template Chip Angka) */}
             {wizardStep === 3 && (
-              <div className="py-4 space-y-4">
-                <div className="flex items-center justify-between text-xs opacity-75 pb-2 border-b border-current/10">
+              <div className="py-4 space-y-5">
+                <div className="flex items-center justify-between text-xs opacity-75 pb-2.5 border-b border-current/10">
                   <span>{getTypeLabel(selectedType)} • <strong>{selectedCategory}</strong></span>
                   <span>Akun: <strong>{selectedAccount}</strong></span>
                 </div>
 
                 {/* Input Nominal */}
-                <div className="text-center py-2">
-                  <label className="text-[11px] font-bold uppercase tracking-wider opacity-70 block mb-1">
+                <div className="text-center py-3">
+                  <label className="text-xs font-semibold opacity-65 block mb-2">
                     Nominal Mutasi (Rp)
                   </label>
-                  <div className="inline-flex items-center justify-center w-full">
-                    <span className="text-xl font-bold opacity-60 mr-2">Rp</span>
+                  <div className="inline-flex items-baseline justify-center w-full">
+                    <span className="text-xl font-bold opacity-55 mr-2">Rp</span>
                     <input
                       type="number"
                       autoFocus
@@ -931,42 +880,19 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                           handleNextStep();
                         }
                       }}
-                      className="w-52 sm:w-64 text-center py-1.5 bg-transparent border-b-2 border-current/20 focus:border-[#1d4ed8] text-3xl sm:text-4xl font-mono font-black outline-none tracking-tight transition"
+                      className="w-52 sm:w-64 text-center py-1 bg-transparent border-b-2 border-current/20 focus:border-[#1d4ed8] text-3xl sm:text-4xl font-mono font-black outline-none tracking-tight transition [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     />
                   </div>
                   {numericNominal > 0 && (
-                    <span className="text-xs font-mono font-bold text-[#1d4ed8] dark:text-blue-400 block mt-1.5">
+                    <span className="text-xs font-mono font-bold text-[#1d4ed8] dark:text-blue-400 block mt-2">
                       {formatRupiah(numericNominal)}
                     </span>
                   )}
-
-                  {/* Quick Amount Chips */}
-                  <div className="flex items-center justify-center gap-1.5 flex-wrap mt-3">
-                    {quickAmounts.map((amt) => (
-                      <button
-                        type="button"
-                        key={amt}
-                        onClick={() => handleAddQuickAmount(amt)}
-                        className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold border border-current/15 hover:bg-current/5 transition active:scale-95 cursor-pointer"
-                      >
-                        +{amt >= 1000000 ? `${amt / 1000000}Jt` : `${amt / 1000}K`}
-                      </button>
-                    ))}
-                    {numericNominal > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setNominal('')}
-                        className="px-2.5 py-1 rounded-lg text-xs font-bold border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
                 </div>
 
                 {/* Input Catatan */}
-                <div className="pt-2 border-t border-current/10">
-                  <label className="text-xs font-bold block mb-1.5 opacity-80">
+                <div className="pt-3 border-t border-current/10">
+                  <label className="text-xs font-semibold block mb-1.5 opacity-80">
                     Catatan / Keterangan Mutasi
                   </label>
                   <input
@@ -989,72 +915,67 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
             {/* STEP 4: CROSSCHECK DATA & SAVE */}
             {wizardStep === 4 && (
               <div className="py-4 space-y-4">
-                <p className="text-xs opacity-75">
-                  Periksa kembali rincian mutasi di bawah ini. Klik <strong>Back</strong> jika ada data yang ingin direvisi:
-                </p>
-
-                <div className="divide-y divide-current/10 border-t border-b border-current/10 text-xs">
+                <div className="divide-y divide-current/10 border-b border-current/10 text-xs">
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="opacity-70">Tipe Mutasi</span>
+                    <span className="opacity-65">Tipe Mutasi</span>
                     <span className="font-bold">{getTypeLabel(selectedType)}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="opacity-70">Kategori Pos</span>
+                    <span className="opacity-65">Kategori Pos</span>
                     <span className="font-bold">{selectedCategory}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="opacity-70">Rekening / Dompet</span>
+                    <span className="opacity-65">Rekening / Dompet</span>
                     <div className="flex items-center gap-2 font-bold">
                       <BankLogo name={selectedAccount} size="sm" />
                       <span>{selectedAccount}</span>
                     </div>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="opacity-70">Periode Tab</span>
+                    <span className="opacity-65">Periode</span>
                     <span className="font-bold">{normalizeMonthTitleCase(bulan)}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="opacity-70">Nominal Mutasi</span>
+                    <span className="opacity-65">Nominal Mutasi</span>
                     <span className="text-base font-mono font-black text-[#1d4ed8] dark:text-blue-400">
                       {formatRupiah(numericNominal)}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="opacity-70">Catatan</span>
+                    <span className="opacity-65">Catatan</span>
                     <span className="font-semibold text-right truncate max-w-[240px]">
                       {catatan.trim() || `${selectedCategory} (${selectedAccount})`}
                     </span>
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 cursor-pointer select-none text-xs pt-1">
+                <label className="flex items-center gap-2 cursor-pointer select-none text-xs pt-0.5">
                   <input
                     type="checkbox"
                     checked={autoSyncToSheets}
                     onChange={(e) => setAutoSyncToSheets(e.target.checked)}
                     className="w-4 h-4 rounded accent-[#1d4ed8] cursor-pointer"
                   />
-                  <span className="opacity-85">Auto-sync baris ke Google Sheets</span>
+                  <span className="opacity-80">Auto-sync baris ke Google Sheets</span>
                 </label>
               </div>
             )}
 
-            {/* Popup Footer: Tombol Back & Next / Save di Setiap Step */}
+            {/* Popup Footer: Tombol Back & Next / Save di Setiap Step (Clean Typography, Tanpa Panah Dekoratif) */}
             <div className="pt-3 mt-auto border-t border-current/10 flex items-center justify-between gap-2">
               {wizardStep > 1 ? (
                 <button
                   type="button"
                   onClick={handlePrevStep}
-                  className="px-3.5 py-2 rounded-xl border border-current/20 text-xs font-bold flex items-center gap-1.5 hover:bg-current/5 transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-current/20 text-xs font-bold hover:bg-current/5 transition cursor-pointer"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Back</span>
+                  Back
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleCloseWizard}
-                  className="px-3.5 py-2 rounded-xl border border-current/20 text-xs font-bold opacity-75 hover:opacity-100 transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-current/20 text-xs font-bold opacity-75 hover:opacity-100 transition cursor-pointer"
                 >
                   Batal
                 </button>
@@ -1064,24 +985,23 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  className="px-5 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+                  className="px-5 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs font-bold transition cursor-pointer shadow-xs"
                 >
-                  <span>Next</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  Next
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => handleSubmitWizard()}
                   disabled={isSubmitting || numericNominal <= 0}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-sm disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <Send className="w-3.5 h-3.5" />
                   )}
-                  <span>{isSubmitting ? 'Menyimpan...' : 'Save Transaksi'}</span>
+                  <span>{isSubmitting ? 'Menyimpan...' : 'Save'}</span>
                 </button>
               )}
             </div>
