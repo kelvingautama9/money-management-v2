@@ -802,9 +802,16 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                           <div className="flex items-center gap-2.5 min-w-0">
                             {getCategoryIcon(tx.kategori)}
                             <div className="min-w-0">
-                              <p className="font-bold truncate">{tx.catatan || tx.kategori}</p>
-                              <p className="text-[10px] opacity-65 truncate">
-                                {tx.kategori} • {tx.akun}
+                              <p className="font-bold truncate">
+                                {tx.tipe === 'Transfer Keluar'
+                                  ? 'Transfer Out'
+                                  : tx.tipe === 'Transfer Masuk'
+                                  ? 'Transfer In'
+                                  : tx.kategori}{' '}
+                                <span className="font-medium opacity-75">· {tx.akun}</span>
+                              </p>
+                              <p className="text-[11px] opacity-60 truncate">
+                                {tx.catatan || tx.tipe}
                               </p>
                             </div>
                           </div>

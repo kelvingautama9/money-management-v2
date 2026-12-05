@@ -627,24 +627,29 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`text-xs font-bold truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                          {tx.catatan || tx.kategori}
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        <span className={`text-xs sm:text-[13px] font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                          {tx.tipe === 'Transfer Keluar'
+                            ? tx.kategori && tx.kategori !== 'Transfer Internal'
+                              ? `Transfer Out (${tx.kategori})`
+                              : 'Transfer Out'
+                            : tx.tipe === 'Transfer Masuk'
+                            ? tx.kategori && tx.kategori !== 'Transfer Internal'
+                              ? `Transfer In (${tx.kategori})`
+                              : 'Transfer In'
+                            : tx.kategori || getTypeLabel(tx.tipe)}
                         </span>
-                        <span className={`text-[11px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-                          · {tx.kategori}
-                        </span>
-                        <span className={`text-[11px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                        <span className={`text-xs font-medium ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
                           · {tx.akun}
                         </span>
-                        {tx.rowIndex && (
-                          <span className="text-[10px] font-mono text-slate-400">
-                            #{tx.rowIndex}
-                          </span>
-                        )}
                       </div>
-                      <span className={`text-[10px] block mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                        {tx.bulan} • {tx.tipe}
+                      <span
+                        className={`text-[11px] block mt-0.5 truncate ${
+                          isLight ? 'text-slate-500' : 'text-slate-400'
+                        }`}
+                        title={tx.catatan || getTypeLabel(tx.tipe)}
+                      >
+                        {tx.catatan || getTypeLabel(tx.tipe)}
                       </span>
                     </div>
                   </div>
@@ -1045,12 +1050,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
       {/* Edit Transaction Modal */}
       {editingTx && (
-        <div className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-4 bg-slate-950/35 backdrop-blur-md animate-in fade-in duration-150">
           <div
-            className={`w-full max-w-md rounded-2xl border p-5 shadow-2xl relative ${
+            className={`w-full max-w-md rounded-2xl border p-5 relative backdrop-blur-2xl ${
               isDark
-                ? 'bg-[#131822] border-[#263042] text-white'
-                : 'bg-white border-slate-200 text-slate-900'
+                ? 'bg-[#131822]/85 border-white/15 text-[#f8fafc] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.65)]'
+                : 'bg-white/85 border-white/70 text-slate-900 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.18)]'
             }`}
           >
             <div className="flex items-center justify-between pb-3 border-b border-current/10">
