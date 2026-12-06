@@ -5,7 +5,6 @@ import { TradeRecord, TradeStatus } from '../../types';
 import { formatRupiah } from '../../lib/sheetsApi';
 import {
   Search,
-  Download,
   Edit2,
   Trash2,
   ChevronDown
@@ -56,56 +55,6 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
       return true;
     });
   }, [trades, selectedAssetFilter, statusFilter, searchQuery]);
-
-  // Export to CSV
-  const handleExportCSV = () => {
-    if (trades.length === 0) return;
-    const headers = [
-      'Type',
-      'Asset',
-      'Nominal (IDR)',
-      'Kurs IDR-USD',
-      'Jumlah',
-      'Entry Date',
-      'Exit Date',
-      'Entry Price',
-      'Exit Price',
-      'PnL (%)',
-      'Spread 0.5%',
-      'Laba Bersih',
-      'Status',
-      'Nilai Aset'
-    ];
-
-    const rows = filteredRows.map((t) => [
-      t.type,
-      t.asset,
-      t.nominalIdr,
-      t.kurs > 1 ? t.kurs : '',
-      t.jumlah,
-      t.entryDate,
-      t.exitDate || '',
-      t.entryPrice,
-      t.exitPrice || '',
-      `${t.pnlPercent}%`,
-      t.spreadCost,
-      t.labaBersih,
-      t.status,
-      t.status === 'Floating' ? t.nilaiAset : ''
-    ]);
-
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Jurnal_${sheetTitle}_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
 
   const formatPrice = (trade: TradeRecord, price: number | undefined) => {
     if (price === undefined || price === null || price === 0) return '—';
@@ -160,7 +109,7 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
           )}
         </div>
 
-        {/* Controls: Search, Status Dropdown, Download CSV */}
+        {/* Controls: Search & Status Dropdown */}
         <div className="flex items-center gap-2 flex-wrap self-start lg:self-auto">
           {/* Search Input */}
           <div className="relative min-w-[180px] sm:min-w-[210px]">
@@ -195,20 +144,6 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
             </select>
             <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
           </div>
-
-          {/* Download CSV Button */}
-          <button
-            onClick={handleExportCSV}
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-              isDark
-                ? 'bg-[#131822] border-white/10 text-slate-300 hover:text-white hover:bg-white/10'
-                : 'bg-white/70 border-black/15 text-slate-700 hover:text-slate-900 hover:bg-black/5'
-            }`}
-            title="Unduh seluruh rekap CSV"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>CSV</span>
-          </button>
         </div>
       </div>
 

@@ -55,6 +55,7 @@ export const RetirementInvestmentCalculator: React.FC<RetirementInvestmentCalcul
   const isDark = settings?.themeMode === 'dark';
 
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline'>('overview');
+  const [timelineMode, setTimelineMode] = useState<'5year' | 'yearly'>('5year');
   const [copied, setCopied] = useState<boolean>(false);
 
   // Core Parameters
@@ -189,10 +190,12 @@ export const RetirementInvestmentCalculator: React.FC<RetirementInvestmentCalcul
 
     const years = calculations.yearsToRetire;
     const monthlyRate = expectedReturnRate / 100 / 12;
-    const step = years <= 10 ? 2 : 5;
 
     for (let y = 1; y <= years; y++) {
-      if (y === 1 || y % step === 0 || y === years) {
+      const shouldInclude =
+        timelineMode === 'yearly' ? true : y === 1 || y % 5 === 0 || y === years;
+
+      if (shouldInclude) {
         const m = y * 12;
         const lump = initialFund * Math.pow(1 + monthlyRate, m);
         let cont = 0;
@@ -229,7 +232,8 @@ export const RetirementInvestmentCalculator: React.FC<RetirementInvestmentCalcul
     initialFund,
     monthlyContribution,
     expectedReturnRate,
-    currentAge
+    currentAge,
+    timelineMode
   ]);
 
   const handleCopySummary = () => {
@@ -478,117 +482,124 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
 
         {/* ================= RIGHT COLUMN: HASIL PROYEKSI & DANA PENSIUN (7 COLS, MINIMAL CONTAINER) ================= */}
         <div className="lg:col-span-7 space-y-5 min-w-0">
-          {/* Top Minimalist Bar: View Switcher & Feasibility Status */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-current/10">
-            <div className="flex items-center gap-4 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  setActiveTab('overview');
-                }}
-                className={`pb-1 font-extrabold transition cursor-pointer border-b-2 ${
-                  activeTab === 'overview'
-                    ? 'border-[#2563eb] text-[#2563eb] dark:text-blue-400'
-                    : 'border-transparent opacity-60 hover:opacity-100'
-                }`}
-              >
-                Ringkasan Proyeksi
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  setActiveTab('timeline');
-                }}
-                className={`pb-1 font-extrabold transition cursor-pointer border-b-2 ${
-                  activeTab === 'timeline'
-                    ? 'border-[#2563eb] text-[#2563eb] dark:text-blue-400'
-                    : 'border-transparent opacity-60 hover:opacity-100'
-                }`}
-              >
-                Timeline Tahunan ({timelineMilestones.length})
-              </button>
-            </div>
-
-            <div
-              className={`text-xs font-mono font-bold flex items-center gap-1.5 ${
-                calculations.isTargetAchieved
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-rose-600 dark:text-rose-400'
+          {/* Top Minimalist Tab Bar: Flush Underline without Wrapping Collision */}
+          <div className="flex items-center gap-6 border-b border-current/10">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setActiveTab('overview');
+              }}
+              className={`pb-2.5 -mb-px text-xs sm:text-[13px] font-extrabold transition-colors cursor-pointer border-b-2 ${
+                activeTab === 'overview'
+                  ? 'border-[#2563eb] text-[#2563eb] dark:text-blue-400 dark:border-blue-400'
+                  : 'border-transparent opacity-55 hover:opacity-100'
               }`}
             >
-              {calculations.isTargetAchieved ? (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Cakupan {calculations.coverageRatio}% (Surplus)</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-3.5 h-3.5 text-rose-500" />
-                  <span>Cakupan {calculations.coverageRatio}% (Defisit)</span>
-                </>
-              )}
-            </div>
+              Ringkasan Proyeksi
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setActiveTab('timeline');
+              }}
+              className={`pb-2.5 -mb-px text-xs sm:text-[13px] font-extrabold transition-colors cursor-pointer border-b-2 ${
+                activeTab === 'timeline'
+                  ? 'border-[#2563eb] text-[#2563eb] dark:text-blue-400 dark:border-blue-400'
+                  : 'border-transparent opacity-55 hover:opacity-100'
+              }`}
+            >
+              Timeline Tahunan ({timelineMilestones.length})
+            </button>
           </div>
 
-          {/* 1. HERO TARGET DANA PENSIUN (Un-boxed, Clean Typography) */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-extrabold uppercase tracking-wider opacity-70">
-                Kebutuhan Dana Pensiun (Aturan 4%)
-              </span>
-              <span className="font-mono opacity-75">
-                Pengeluaran Usia {retirementAge}: <strong>{formatRupiah(calculations.annualExpenseAtRetirement)}/thn</strong>
-              </span>
-            </div>
+          {/* 1. HERO TARGET DANA PENSIUN (Un-boxed, Clean Hierarchical Typography) */}
+          <div className="space-y-3 pt-1">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider opacity-65">
+                  Kebutuhan Dana Pensiun (Aturan 4%)
+                </span>
+              </div>
 
-            <div
-              className={`text-3xl sm:text-4xl lg:text-[42px] font-mono font-black tracking-tight tabular-nums leading-tight ${
-                isDark ? 'text-white' : 'text-slate-900'
-              }`}
-            >
-              {formatRupiah(calculations.retirementFundNeeded)}
-            </div>
+              <div
+                className={`text-3xl sm:text-4xl font-mono font-black tracking-tight tabular-nums leading-tight ${
+                  isDark ? 'text-white' : 'text-slate-900'
+                }`}
+              >
+                {formatRupiah(calculations.retirementFundNeeded)}
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="opacity-70">Status Selisih Target:</span>
-              <span
-                className={`font-mono font-bold ${
+              <div
+                className={`text-xs font-mono font-bold inline-flex items-center gap-1.5 pt-0.5 ${
                   calculations.isTargetAchieved
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400'
                 }`}
               >
-                {calculations.isTargetAchieved
-                  ? `Surplus +${formatRupiah(calculations.difference)}`
-                  : `Kurang -${formatRupiah(Math.abs(calculations.difference))}`}
-              </span>
+                {calculations.isTargetAchieved ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Cakupan {calculations.coverageRatio}% (Surplus)</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                    <span>Cakupan {calculations.coverageRatio}% (Defisit)</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Clean Left-Right Aligned Supporting Metadata Rows */}
+            <div className="pt-2.5 border-t border-current/10 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <span className="opacity-65">Status Selisih Target:</span>
+                <span
+                  className={`font-mono font-bold tabular-nums text-right ${
+                    calculations.isTargetAchieved
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {calculations.isTargetAchieved
+                    ? `Surplus +${formatRupiah(calculations.difference)}`
+                    : `Kurang -${formatRupiah(Math.abs(calculations.difference))}`}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <span className="opacity-65">Pengeluaran Usia {retirementAge}:</span>
+                <strong className="font-mono font-bold tabular-nums text-right">
+                  {formatRupiah(calculations.annualExpenseAtRetirement)}/thn
+                </strong>
+              </div>
             </div>
           </div>
 
-          {/* 2. PRIMARY COMPARISON ROW (Separated by Thin Divider Lines) */}
-          <div className="py-4 border-y border-current/10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-0 sm:divide-x divide-current/10">
-            <div className="sm:pr-5">
-              <span className="text-[11px] font-bold uppercase tracking-wider opacity-65 block mb-1">
+          {/* 2. PRIMARY COMPARISON ROW (Symmetrical Dividers on Both Mobile & Desktop) */}
+          <div className="border-y border-current/10 grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-current/10">
+            <div className="py-4 sm:pr-5">
+              <span className="text-[11px] font-bold uppercase tracking-wider opacity-65 block">
                 Proyeksi Akumulasi Portofolio
               </span>
-              <span className="text-xl sm:text-2xl font-mono font-black tabular-nums block">
+              <span className="text-2xl font-mono font-black tracking-tight tabular-nums block mt-1">
                 {formatRupiah(calculations.totalAccumulated)}
               </span>
-              <span className="text-[11px] opacity-65 block mt-0.5">
+              <span className="text-[11px] opacity-65 block mt-1">
                 Estimasi total aset pada usia {retirementAge} tahun
               </span>
             </div>
 
-            <div className="sm:pl-5">
-              <span className="text-[11px] font-bold uppercase tracking-wider opacity-65 block mb-1">
+            <div className="py-4 sm:pl-5">
+              <span className="text-[11px] font-bold uppercase tracking-wider opacity-65 block">
                 Passive Income Bulanan Aman
               </span>
-              <span className="text-xl sm:text-2xl font-mono font-black tabular-nums text-emerald-600 dark:text-emerald-400 block">
+              <span className="text-2xl font-mono font-black tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400 block mt-1">
                 {formatRupiah(calculations.safeMonthlyWithdrawalAtRetirement)}
               </span>
-              <span className="text-[11px] opacity-65 block mt-0.5">
+              <span className="text-[11px] opacity-65 block mt-1">
                 Penarikan rutin 4% per tahun tanpa menggerus pokok
               </span>
             </div>
@@ -598,10 +609,10 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
           {activeTab === 'overview' ? (
             <div className="space-y-5">
               {/* Komposisi Modal Pokok vs Bunga Majemuk */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold">Struktur Komposisi Aset</span>
-                  <span className="font-mono text-[11px] opacity-75">
+                  <span className="font-mono text-[11px] opacity-75 tabular-nums">
                     Pokok {calculations.principalPct}% • Bunga Majemuk {calculations.interestPct}%
                   </span>
                 </div>
@@ -617,40 +628,48 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between text-xs pt-0.5 gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-[#2563eb]" />
-                    <span className="opacity-75">Modal Pokok:</span>
-                    <strong className="font-mono">{formatRupiah(calculations.totalPrincipal)}</strong>
+                <div className="space-y-1.5 pt-0.5 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-[#2563eb] shrink-0" />
+                      <span className="opacity-75">Modal Pokok:</span>
+                    </div>
+                    <strong className="font-mono font-bold tabular-nums">
+                      {formatRupiah(calculations.totalPrincipal)}
+                    </strong>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    <span className="opacity-75">Bunga Majemuk:</span>
-                    <strong className="font-mono">{formatRupiah(calculations.totalInterest)}</strong>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="opacity-75">Bunga Majemuk:</span>
+                    </div>
+                    <strong className="font-mono font-bold tabular-nums">
+                      {formatRupiah(calculations.totalInterest)}
+                    </strong>
                   </div>
                 </div>
               </div>
 
               {/* 3 Supporting Metrics Row Separated by Thin Divider Lines */}
-              <div className="py-3.5 border-y border-current/10 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-0 sm:divide-x divide-current/10 text-xs">
-                <div className="sm:pr-4">
+              <div className="border-y border-current/10 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-current/10 text-xs">
+                <div className="py-2.5 sm:py-3.5 sm:pr-4 flex items-center justify-between sm:block">
                   <span className="text-[11px] opacity-65 block">Pengeluaran Saat Pensiun</span>
-                  <span className="font-mono font-extrabold text-sm block mt-0.5">
+                  <span className="font-mono font-extrabold text-sm block sm:mt-0.5 tabular-nums">
                     {formatRupiah(calculations.monthlyExpenseAtRetirement)}/bln
                   </span>
                 </div>
 
-                <div className="sm:px-4">
+                <div className="py-2.5 sm:py-3.5 sm:px-4 flex items-center justify-between sm:block">
                   <span className="text-[11px] opacity-65 block">Compounding Multiplier</span>
-                  <span className="font-mono font-extrabold text-sm block mt-0.5">
+                  <span className="font-mono font-extrabold text-sm block sm:mt-0.5 tabular-nums">
                     {(calculations.totalAccumulated / Math.max(1, calculations.totalPrincipal)).toFixed(1)}x Lipat
                   </span>
                 </div>
 
-                <div className="sm:pl-4">
+                <div className="py-2.5 sm:py-3.5 sm:pl-4 flex items-center justify-between sm:block">
                   <span className="text-[11px] opacity-65 block">Frekuensi Investasi</span>
-                  <span className="font-mono font-extrabold text-sm block mt-0.5">
+                  <span className="font-mono font-extrabold text-sm block sm:mt-0.5 tabular-nums">
                     {calculations.monthsToRetire} Bulan
                   </span>
                 </div>
@@ -660,49 +679,107 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
               {!calculations.isTargetAchieved && (
                 <div className="text-xs text-rose-600 dark:text-rose-400 flex items-center justify-between gap-2 py-1">
                   <span>Rekomendasi tambahan investasi rutin untuk menutup defisit:</span>
-                  <strong className="font-mono">
+                  <strong className="font-mono tabular-nums shrink-0">
                     +{formatRupiah(calculations.additionalMonthlyNeeded)} / bln
                   </strong>
                 </div>
               )}
             </div>
           ) : (
-            /* TIMELINE MILESTONES (Clean Divider List Without Per-Item Box Containers) */
-            <div className="divide-y divide-current/10 border-b border-current/10 max-h-80 overflow-y-auto pr-1">
-              {timelineMilestones.map((m) => {
-                const isAchieved = m.pctOfTarget >= 100;
-                return (
-                  <div
-                    key={m.year}
-                    className="py-2.5 flex items-center justify-between gap-3 text-xs"
+            /* TIMELINE MILESTONES (Clean Divider List With Compact Mode Switcher & Tabular Row Alignment) */
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-current/10 text-[11px]">
+                <span className="font-bold uppercase tracking-wider opacity-60">
+                  Interval Timeline ({timelineMilestones.length})
+                </span>
+                <div className="inline-flex items-center gap-2.5 font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setTimelineMode('5year');
+                    }}
+                    className={`cursor-pointer transition-colors ${
+                      timelineMode === '5year'
+                        ? 'text-[#2563eb] dark:text-blue-400 underline underline-offset-4 decoration-2'
+                        : 'opacity-50 hover:opacity-85'
+                    }`}
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold">Tahun ke-{m.year}</span>
-                        <span className="opacity-65">(Usia {m.age} thn)</span>
-                      </div>
-                      <span className="text-[11px] opacity-65 font-mono block mt-0.5">
-                        Pokok: {formatRupiah(m.pokok)} • Bunga: {formatRupiah(m.bunga)}
-                      </span>
-                    </div>
+                    Per 5 Tahun
+                  </button>
+                  <span className="opacity-25">/</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setTimelineMode('yearly');
+                    }}
+                    className={`cursor-pointer transition-colors ${
+                      timelineMode === 'yearly'
+                        ? 'text-[#2563eb] dark:text-blue-400 underline underline-offset-4 decoration-2'
+                        : 'opacity-50 hover:opacity-85'
+                    }`}
+                  >
+                    Per Tahun
+                  </button>
+                </div>
+              </div>
 
-                    <div className="text-right shrink-0">
-                      <span className="font-mono font-black text-sm block tabular-nums">
-                        {formatRupiah(m.total)}
-                      </span>
-                      <span
-                        className={`text-[11px] font-mono font-bold ${
-                          isAchieved
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'opacity-65'
-                        }`}
-                      >
-                        {m.pctOfTarget}% target
-                      </span>
+              <div className="divide-y divide-current/10 border-b border-current/10 max-h-80 overflow-y-auto pr-1">
+                {timelineMilestones.map((m) => {
+                  const isAchieved = m.pctOfTarget >= 100;
+                  return (
+                    <div
+                      key={m.year}
+                      className="py-3 space-y-1 text-xs"
+                    >
+                      {/* Baris 1: Tahun & Usia di kiri, Total Akumulasi sejajar di kanan */}
+                      <div className="flex items-baseline justify-between gap-3">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="font-extrabold text-xs sm:text-[13px]">
+                            Tahun ke-{m.year}
+                          </span>
+                          <span className="text-[11px] opacity-60">
+                            (Usia {m.age} thn)
+                          </span>
+                        </div>
+                        <span className="font-mono font-black text-sm tabular-nums text-right shrink-0">
+                          {formatRupiah(m.total)}
+                        </span>
+                      </div>
+
+                      {/* Baris 2: Pokok di kiri, Persentase Target di kanan */}
+                      <div className="flex items-center justify-between gap-3 text-[11px]">
+                        <div className="flex items-center">
+                          <span className="w-12 opacity-60">Pokok:</span>
+                          <span className="font-mono font-semibold opacity-85 tabular-nums">
+                            {formatRupiah(m.pokok)}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono font-bold tabular-nums text-right shrink-0 ${
+                            isAchieved
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'opacity-60'
+                          }`}
+                        >
+                          {m.pctOfTarget}% target
+                        </span>
+                      </div>
+
+                      {/* Baris 3: Bunga sejajar lurus tepat di bawah angka Pokok */}
+                      <div className="flex items-center justify-between gap-3 text-[11px]">
+                        <div className="flex items-center">
+                          <span className="w-12 opacity-60">Bunga:</span>
+                          <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                            {formatRupiah(m.bunga)}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
 

@@ -184,68 +184,67 @@ export const InvestingJournalPage: React.FC<InvestingJournalPageProps> = ({
       />
 
       {/* 2. 4 COMPACT PRIMARY KPI SUMMARY CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full items-stretch">
         {/* Card 1: Total Nilai Aset Aktif */}
-        <div className={`p-3.5 rounded-xl border flex flex-col justify-between ${cardSurface}`}>
-          <span className="text-[11px] font-bold uppercase tracking-wider opacity-65 mb-1 block">
-            Nilai Aset Aktif
-          </span>
-
-          <div className="my-0.5">
-            <span className="text-lg sm:text-xl font-black font-mono tabular-nums tracking-tight block">
+        <div className={`p-3 sm:p-3.5 rounded-xl border flex flex-col justify-between ${cardSurface}`}>
+          <div>
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider opacity-60 block truncate">
+              Nilai Aset Aktif
+            </span>
+            <span className="text-[15px] sm:text-lg lg:text-xl font-black font-mono tabular-nums tracking-tight block mt-1 whitespace-nowrap">
               {formatRupiah(metrics.totalNilaiAsetAktif)}
             </span>
-            <span className="text-[11px] opacity-65 block">
-              {sheetConnected ? `${metrics.floatingCount} Posisi Terbuka` : '0 Posisi'}
+            <span className="text-[10px] sm:text-[11px] opacity-65 block mt-0.5 truncate">
+              {sheetConnected ? `${metrics.floatingCount} Posisi Terbuka` : '0 Posisi Terbuka'}
             </span>
           </div>
 
-          <div className="pt-1.5 mt-1 border-t border-current/10 text-[11px] font-mono tabular-nums flex items-center justify-between gap-1">
-            <span className="opacity-65">Floating PnL:</span>
+          <div className="pt-2 mt-2 border-t border-current/10 text-[10px] sm:text-[11px] font-mono tabular-nums flex items-baseline justify-between gap-1.5">
+            <span className="opacity-65 whitespace-nowrap">Floating PnL</span>
             <span
-              className={
+              className={`font-bold whitespace-nowrap ${
                 metrics.labaFloating >= 0
-                  ? 'text-[#047857] dark:text-emerald-400 font-bold'
-                  : 'text-[#be123c] dark:text-rose-400 font-bold'
-              }
+                  ? 'text-[#047857] dark:text-emerald-400'
+                  : 'text-[#be123c] dark:text-rose-400'
+              }`}
             >
-              {metrics.labaFloating >= 0 ? `+${formatRupiah(metrics.labaFloating)}` : formatRupiah(metrics.labaFloating)}
+              {metrics.labaFloating >= 0
+                ? `+${formatRupiah(metrics.labaFloating)}`
+                : `-${formatRupiah(Math.abs(metrics.labaFloating))}`}
             </span>
           </div>
         </div>
 
         {/* Card 2: Total Modal Masuk Aktif */}
-        <div className={`p-3.5 rounded-xl border flex flex-col justify-between ${cardSurface}`}>
-          <span className="text-[11px] font-bold uppercase tracking-wider opacity-65 mb-1 block">
-            Modal Masuk Aktif
-          </span>
-
-          <div className="my-0.5">
-            <span className="text-lg sm:text-xl font-black font-mono tabular-nums tracking-tight block">
+        <div className={`p-3 sm:p-3.5 rounded-xl border flex flex-col justify-between ${cardSurface}`}>
+          <div>
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider opacity-60 block truncate">
+              Modal Masuk Aktif
+            </span>
+            <span className="text-[15px] sm:text-lg lg:text-xl font-black font-mono tabular-nums tracking-tight block mt-1 whitespace-nowrap">
               {formatRupiah(metrics.totalModalMasukFloating)}
             </span>
-            <span className="text-[11px] opacity-65 block">
+            <span className="text-[10px] sm:text-[11px] opacity-65 block mt-0.5 truncate">
               Modal Floating Bekerja
             </span>
           </div>
 
-          <div className="pt-1.5 mt-1 border-t border-current/10 text-[11px] font-mono tabular-nums flex items-center justify-between gap-1">
-            <span className="opacity-65">Realized ({metrics.realizedCount}):</span>
-            <span className="font-bold">
+          <div className="pt-2 mt-2 border-t border-current/10 text-[10px] sm:text-[11px] font-mono tabular-nums flex items-baseline justify-between gap-1.5">
+            <span className="opacity-65 whitespace-nowrap">Realized ({metrics.realizedCount})</span>
+            <span className="font-bold whitespace-nowrap">
               {sheetConnected ? formatRupiah(metrics.totalModalRealized) : 'Rp 0'}
             </span>
           </div>
         </div>
 
         {/* Card 3: Total Laba Bersih Portofolio */}
-        <div className={`p-3.5 rounded-xl border flex flex-col justify-between ${cardSurface}`}>
-          <span className="text-[11px] font-bold uppercase tracking-wider opacity-65 mb-1 block">
-            Total Laba Bersih
-          </span>
-
-          <div className="my-0.5">
+        <div className={`p-3 sm:p-3.5 rounded-xl border flex flex-col justify-between ${cardSurface}`}>
+          <div>
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider opacity-60 block truncate">
+              Total Laba Bersih
+            </span>
             <span
-              className={`text-lg sm:text-xl font-black font-mono tabular-nums tracking-tight block ${
+              className={`text-[15px] sm:text-lg lg:text-xl font-black font-mono tabular-nums tracking-tight block mt-1 whitespace-nowrap ${
                 metrics.totalLabaBersih >= 0
                   ? 'text-[#047857] dark:text-emerald-400'
                   : 'text-[#be123c] dark:text-rose-400'
@@ -253,46 +252,56 @@ export const InvestingJournalPage: React.FC<InvestingJournalPageProps> = ({
             >
               {metrics.totalLabaBersih >= 0
                 ? `+${formatRupiah(metrics.totalLabaBersih)}`
-                : formatRupiah(metrics.totalLabaBersih)}
+                : `-${formatRupiah(Math.abs(metrics.totalLabaBersih))}`}
             </span>
-            <span className="text-[11px] opacity-65 block truncate">
+            <span className="text-[10px] sm:text-[11px] opacity-65 block mt-0.5 truncate font-mono tabular-nums">
               Realized: {formatRupiah(metrics.labaRealized)}
             </span>
           </div>
 
-          <div className="pt-1.5 mt-1 border-t border-current/10 text-[11px] font-mono tabular-nums flex items-center justify-between gap-1">
-            <span className="opacity-65">Profit Factor:</span>
-            <span className="text-[#047857] dark:text-emerald-400 font-bold">{metrics.profitFactor}x</span>
+          <div className="pt-2 mt-2 border-t border-current/10 text-[10px] sm:text-[11px] font-mono tabular-nums flex items-baseline justify-between gap-1.5">
+            <span className="opacity-65 whitespace-nowrap">Profit Factor</span>
+            <span className="text-[#047857] dark:text-emerald-400 font-bold whitespace-nowrap">
+              {metrics.profitFactor}x
+            </span>
           </div>
         </div>
 
         {/* Card 4: Net ROI Portofolio & Win Rate */}
-        <div className={`p-3.5 rounded-xl border flex flex-col justify-between ${cardSurface}`}>
-          <span className="text-[11px] font-bold uppercase tracking-wider opacity-65 mb-1 block">
-            Net ROI & Win Rate
-          </span>
+        <div className={`p-3 sm:p-3.5 rounded-xl border flex flex-col justify-between ${cardSurface}`}>
+          <div>
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider opacity-60 block truncate">
+              Net ROI & Win Rate
+            </span>
+            <div className="flex items-baseline justify-between gap-1.5 mt-1">
+              <span
+                className={`text-[15px] sm:text-lg lg:text-xl font-black font-mono tabular-nums tracking-tight whitespace-nowrap ${
+                  metrics.netRoi >= 0
+                    ? 'text-[#047857] dark:text-emerald-400'
+                    : 'text-[#be123c] dark:text-rose-400'
+                }`}
+              >
+                {metrics.netRoi >= 0 ? `+${metrics.netRoi}%` : `${metrics.netRoi}%`}
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-mono font-bold text-[#047857] dark:text-emerald-400 whitespace-nowrap">
+                Win Rate {metrics.winRate}%
+              </span>
+            </div>
+            <span className="text-[10px] sm:text-[11px] opacity-65 block mt-0.5 truncate font-mono tabular-nums">
+              {metrics.realizedCount} Realized · {metrics.floatingCount} Floating
+            </span>
+          </div>
 
-          <div className="my-0.5 flex items-baseline gap-2 flex-wrap">
+          <div className="pt-2 mt-2 border-t border-current/10 text-[10px] sm:text-[11px] font-mono tabular-nums flex items-baseline justify-between gap-1.5">
+            <span className="opacity-65 whitespace-nowrap">ROI Floating</span>
             <span
-              className={`text-lg sm:text-xl font-black font-mono tabular-nums tracking-tight ${
-                metrics.netRoi >= 0
+              className={`font-bold whitespace-nowrap ${
+                metrics.floatingRoi >= 0
                   ? 'text-[#047857] dark:text-emerald-400'
                   : 'text-[#be123c] dark:text-rose-400'
               }`}
             >
-              {metrics.netRoi >= 0 ? `+${metrics.netRoi}%` : `${metrics.netRoi}%`}
-            </span>
-            <span className="text-xs font-mono font-bold text-[#047857] dark:text-emerald-400">
-              · WR {metrics.winRate}%
-            </span>
-          </div>
-
-          <div className="pt-1.5 mt-1 border-t border-current/10 text-[11px] font-mono tabular-nums flex items-center justify-between gap-1">
-            <span className="opacity-65">
-              Float: <strong>{metrics.floatingRoi >= 0 ? `+${metrics.floatingRoi}%` : `${metrics.floatingRoi}%`}</strong>
-            </span>
-            <span className="opacity-70">
-              {metrics.realizedCount}C / {metrics.floatingCount}O
+              {metrics.floatingRoi >= 0 ? `+${metrics.floatingRoi}%` : `${metrics.floatingRoi}%`}
             </span>
           </div>
         </div>
