@@ -86,10 +86,15 @@ export function getMonthlyInvestmentMetrics(
     baseAssets = [];
   }
 
-  // Synchronize depositWd on Pluang / primary DCA asset
+  // Synchronize depositWd only when none of the assets have their own initial invested capital
+  const hasPerAssetCapital = baseAssets.some((a) => (Number(a.depositWd) || 0) > 0);
   const resolvedAssets = baseAssets.map((asset, idx) => {
     const isPluang = asset.nama.toLowerCase().includes('pluang');
-    const depositWd = isPluang || idx === 0 ? totalDCA : (Number(asset.depositWd) || 0);
+    const depositWd = hasPerAssetCapital
+      ? Number(asset.depositWd) || 0
+      : isPluang || idx === 0
+      ? totalDCA
+      : Number(asset.depositWd) || 0;
     return {
       ...asset,
       depositWd
@@ -97,11 +102,18 @@ export function getMonthlyInvestmentMetrics(
   });
 
   const totalCurrentInvestment = resolvedAssets.reduce((sum, a) => sum + (Number(a.nilaiAkhirBulan) || 0), 0);
+  const totalInitialInvested = resolvedAssets.reduce((sum, a) => sum + (Number(a.depositWd) || 0), 0);
+  const effectiveInitialCapital = totalInitialInvested > 0 ? totalInitialInvested : totalDCA;
 
   const finalAssets = resolvedAssets.map((a) => ({
     ...a,
     alokasiPercent: totalCurrentInvestment > 0 ? Number(((a.nilaiAkhirBulan / totalCurrentInvestment) * 100).toFixed(1)) : 0
   }));
+
+  // Floating profit/loss vs total initial invested capital
+  const floatingProfit = effectiveInitialCapital > 0 ? totalCurrentInvestment - effectiveInitialCapital : 0;
+  const floatingPnlPercent =
+    effectiveInitialCapital > 0 ? Number(((floatingProfit / effectiveInitialCapital) * 100).toFixed(2)) : 0;
 
   // Return calculation
   let pureProfit = 0;
@@ -110,6 +122,9 @@ export function getMonthlyInvestmentMetrics(
   if (isClosed && historyRecord) {
     pureProfit = historyRecord.netProfitMoM;
     purePnl = historyRecord.pnlPercent;
+  } else if (effectiveInitialCapital > 0) {
+    pureProfit = floatingProfit;
+    purePnl = floatingPnlPercent;
   } else if (!isPendingValuation) {
     const grossGrowth = totalCurrentInvestment - prevNetWorth;
     pureProfit = grossGrowth - totalDCA;
@@ -125,7 +140,7 @@ export function getMonthlyInvestmentMetrics(
     isClosed,
     isPendingValuation,
     totalCurrentInvestment,
-    totalDCA,
+    totalDCA: effectiveInitialCapital,
     pureProfit,
     purePnl,
     prevNetWorth,

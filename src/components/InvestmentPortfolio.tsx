@@ -339,36 +339,47 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
           </div>
         </div>
 
-        {/* Total Valuasi Portofolio (Containerless Hero Section) */}
+        {/* Total Valuasi Portofolio (Containerless Hero Section with Floating PnL vs Initial Invested Capital) */}
         <div className="py-5 mb-5 border-b border-slate-200 dark:border-white/10">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
               Valuasi • {currentSheetName}
             </span>
-            <div>
-              <span className="text-3xl sm:text-[42px] leading-tight font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums block">
-                {formatRupiah(totalCurrentInvestment)}
-              </span>
-              {totalDCA > 0 && (
-                <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums block mt-1">
-                  +{formatRupiah(totalDCA)} DCA
+            <span className="text-3xl sm:text-[42px] leading-tight font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums block">
+              {formatRupiah(totalCurrentInvestment)}
+            </span>
+
+            {totalDCA > 0 && (
+              <div className="pt-0.5 inline-grid grid-cols-[auto_auto_1fr] items-baseline gap-x-2 gap-y-1 text-xs sm:text-sm tabular-nums">
+                {(() => {
+                  const floatingDiff = totalCurrentInvestment - totalDCA;
+                  const floatingPct = Number(((floatingDiff / totalDCA) * 100).toFixed(2));
+                  const isPositive = floatingDiff >= 0;
+                  const absFormatted = Math.abs(Math.round(floatingDiff)).toLocaleString('id-ID');
+                  return (
+                    <>
+                      <span className="font-semibold text-slate-500 dark:text-slate-400">Floating</span>
+                      <span className="font-semibold text-slate-500 dark:text-slate-400">:</span>
+                      <span
+                        className={`font-mono font-bold ${
+                          isPositive
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        Rp {isPositive ? `+${absFormatted}` : `-${absFormatted}`} (
+                        {isPositive ? `+${floatingPct}%` : `${floatingPct}%`})
+                      </span>
+                    </>
+                  );
+                })()}
+                <span className="font-semibold text-slate-500 dark:text-slate-400">Modal</span>
+                <span className="font-semibold text-slate-500 dark:text-slate-400">:</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">
+                  Rp {Math.round(totalDCA).toLocaleString('id-ID')}
                 </span>
-              )}
-              {pureProfit !== 0 && (
-                <span
-                  className={`inline-block mt-1 text-xs font-semibold tabular-nums ${
-                    pureProfit >= 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                >
-                  {pureProfit >= 0 ? `+${formatRupiah(pureProfit)}` : formatRupiah(pureProfit)} ({purePnl >= 0 ? `+${purePnl}%` : `${purePnl}%`}) Return
-                </span>
-              )}
-            </div>
-            <div className="pt-0.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
-              <span>{activeAssets.length} Broker Aktif</span>
-            </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -376,7 +387,6 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
         <div className="space-y-2.5 mb-6">
           <div className="flex items-center justify-between">
             <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200">Aset Investasi</span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Alokasi Total: 100%</span>
           </div>
 
           {activeAssets.length > 0 ? (
@@ -385,6 +395,11 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                 const allocationPct = totalCurrentInvestment > 0
                   ? ((asset.nilaiAkhirBulan / totalCurrentInvestment) * 100).toFixed(1)
                   : '0';
+                const initialCapital = Number(asset.depositWd) || 0;
+                const assetFloatingDiff = initialCapital > 0 ? asset.nilaiAkhirBulan - initialCapital : 0;
+                const assetFloatingPct =
+                  initialCapital > 0 ? Number(((assetFloatingDiff / initialCapital) * 100).toFixed(2)) : 0;
+                const isAssetProfit = assetFloatingDiff >= 0;
 
                 return (
                   <div
@@ -419,17 +434,39 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                       </div>
                     </div>
 
-                    <div className="my-1">
-                      <span className="text-xs sm:text-base font-bold text-slate-900 dark:text-white font-mono block tracking-tight truncate">
+                    <div className="my-1 space-y-0.5">
+                      <span className="text-xs sm:text-base font-bold text-slate-900 dark:text-white font-mono block tracking-tight tabular-nums truncate">
                         {formatRupiah(asset.nilaiAkhirBulan)}
                       </span>
+                      {initialCapital > 0 && (
+                        <span
+                          className={`text-[10px] sm:text-[11px] font-mono font-bold block tabular-nums truncate ${
+                            isAssetProfit
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {isAssetProfit ? `+${formatRupiah(assetFloatingDiff)}` : formatRupiah(assetFloatingDiff)} (
+                          {isAssetProfit ? `+${assetFloatingPct}%` : `${assetFloatingPct}%`})
+                        </span>
+                      )}
                     </div>
 
-                    <div className="pt-1.5 border-t border-slate-200 dark:border-white/5 flex items-center justify-between text-[10px]">
-                      <span className="text-slate-500 dark:text-slate-400">Porsi</span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">
-                        {allocationPct}%
-                      </span>
+                    <div className="pt-1.5 border-t border-slate-200 dark:border-white/5 space-y-0.5 text-[10px]">
+                      {initialCapital > 0 && (
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-slate-500 dark:text-slate-400">Modal</span>
+                          <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 tabular-nums truncate">
+                            {formatRupiah(initialCapital)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-slate-500 dark:text-slate-400">Porsi</span>
+                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                          {allocationPct}%
+                        </span>
+                      </div>
                     </div>
                   </div>
                 );

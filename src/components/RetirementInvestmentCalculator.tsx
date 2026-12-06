@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { GlassSettings } from '../types';
 import { triggerHaptic } from '../lib/haptics';
 import {
@@ -32,14 +32,11 @@ const formatRupiah = (val: number): string => {
 
 const formatCommas = (val: number | string): string => {
   if (val === '' || val === null || val === undefined) return '';
-  const num = typeof val === 'number' ? val : Number(String(val).replace(/,/g, ''));
+  const clean = String(val).replace(/[^0-9]/g, '');
+  if (clean === '') return '';
+  const num = Number(clean);
   if (isNaN(num)) return '';
   return new Intl.NumberFormat('en-US').format(Math.round(num));
-};
-
-const parseCommas = (str: string): number => {
-  const clean = str.replace(/[^0-9]/g, '');
-  return clean === '' ? 0 : Number(clean);
 };
 
 export const RetirementInvestmentCalculator: React.FC<RetirementInvestmentCalculatorProps> = ({
@@ -58,49 +55,145 @@ export const RetirementInvestmentCalculator: React.FC<RetirementInvestmentCalcul
   const [timelineMode, setTimelineMode] = useState<'5year' | 'yearly'>('5year');
   const [copied, setCopied] = useState<boolean>(false);
 
-  // Core Parameters
-  const [monthlyExpense, setMonthlyExpense] = useState<number>(() =>
-    currentMonthlyExpense > 0 ? Math.round(currentMonthlyExpense) : 4000000
-  );
-  const [currentAge, setCurrentAge] = useState<number>(25);
-  const [retirementAge, setRetirementAge] = useState<number>(60);
-  const [inflationRate, setInflationRate] = useState<number>(4);
-
-  const [initialFund, setInitialFund] = useState<number>(() =>
+  // Core Numeric Parameters
+  const initialExpenseVal = currentMonthlyExpense > 0 ? Math.round(currentMonthlyExpense) : 4000000;
+  const initialFundVal =
     currentInvestment > 0
       ? Math.round(currentInvestment)
       : currentNetWorth > 0
       ? Math.round(currentNetWorth)
-      : 50000000
+      : 50000000;
+  const initialContribVal = currentMonthlySavings > 0 ? Math.round(currentMonthlySavings) : 2000000;
+
+  const [monthlyExpense, setMonthlyExpense] = useState<number>(initialExpenseVal);
+  const [monthlyExpenseInput, setMonthlyExpenseInput] = useState<string>(() =>
+    formatCommas(initialExpenseVal)
   );
-  const [monthlyContribution, setMonthlyContribution] = useState<number>(() =>
-    currentMonthlySavings > 0 ? Math.round(currentMonthlySavings) : 2000000
+
+  const [currentAge, setCurrentAge] = useState<number>(25);
+  const [currentAgeInput, setCurrentAgeInput] = useState<string>('25');
+
+  const [retirementAge, setRetirementAge] = useState<number>(60);
+  const [retirementAgeInput, setRetirementAgeInput] = useState<string>('60');
+
+  const [inflationRate, setInflationRate] = useState<number>(4);
+
+  const [initialFund, setInitialFund] = useState<number>(initialFundVal);
+  const [initialFundInput, setInitialFundInput] = useState<string>(() =>
+    formatCommas(initialFundVal)
   );
+
+  const [monthlyContribution, setMonthlyContribution] = useState<number>(initialContribVal);
+  const [monthlyContributionInput, setMonthlyContributionInput] = useState<string>(() =>
+    formatCommas(initialContribVal)
+  );
+
   const [expectedReturnRate, setExpectedReturnRate] = useState<number>(8);
+
+  // Guard against mobile virtual keyboard opening on scroll or range slider release
+  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  const isTouchScrollingOrSlidingRef = useRef<boolean>(false);
+  const lastScrollOrSlideTimeRef = useRef<number>(0);
+
+  const blurActiveTextInput = useCallback(() => {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      const el = document.activeElement as HTMLInputElement;
+      if (el.tagName === 'INPUT' && el.type !== 'range') {
+        el.blur();
+      }
+    }
+  }, []);
+
+  const markSliderOrScrollActivity = useCallback(() => {
+    isTouchScrollingOrSlidingRef.current = true;
+    lastScrollOrSlideTimeRef.current = Date.now();
+    blurActiveTextInput();
+  }, [blurActiveTextInput]);
+
+  useEffect(() => {
+    const handleWindowScroll = () => {
+      lastScrollOrSlideTimeRef.current = Date.now();
+      blurActiveTextInput();
+    };
+    window.addEventListener('scroll', handleWindowScroll, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('scroll', handleWindowScroll, { capture: true } as any);
+    };
+  }, [blurActiveTextInput]);
+
+  const handleContainerTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length > 0) {
+      touchStartPosRef.current = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY
+      };
+      isTouchScrollingOrSlidingRef.current = false;
+    }
+  };
+
+  const handleContainerTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartPosRef.current || e.touches.length === 0) return;
+    const dx = Math.abs(e.touches[0].clientX - touchStartPosRef.current.x);
+    const dy = Math.abs(e.touches[0].clientY - touchStartPosRef.current.y);
+    if (dx > 6 || dy > 6) {
+      markSliderOrScrollActivity();
+    }
+  };
+
+  const handleContainerTouchEnd = () => {
+    if (isTouchScrollingOrSlidingRef.current) {
+      lastScrollOrSlideTimeRef.current = Date.now();
+      blurActiveTextInput();
+    }
+    touchStartPosRef.current = null;
+  };
+
+  const handleTextInputFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    if (
+      isTouchScrollingOrSlidingRef.current ||
+      Date.now() - lastScrollOrSlideTimeRef.current < 380
+    ) {
+      e.currentTarget.blur();
+    }
+  };
 
   const handleSyncRealPortfolio = () => {
     triggerHaptic('success');
-    if (currentInvestment > 0) {
-      setInitialFund(Math.round(currentInvestment));
-    } else if (currentNetWorth > 0) {
-      setInitialFund(Math.round(currentNetWorth));
-    }
+    const syncedVal =
+      currentInvestment > 0
+        ? Math.round(currentInvestment)
+        : currentNetWorth > 0
+        ? Math.round(currentNetWorth)
+        : initialFund;
+    setInitialFund(syncedVal);
+    setInitialFundInput(formatCommas(syncedVal));
   };
 
   const handleReset = () => {
     triggerHaptic('light');
-    setMonthlyExpense(currentMonthlyExpense > 0 ? Math.round(currentMonthlyExpense) : 4000000);
+    const expVal = currentMonthlyExpense > 0 ? Math.round(currentMonthlyExpense) : 4000000;
+    const fundVal = currentInvestment > 0 ? Math.round(currentInvestment) : 50000000;
+    const contribVal = currentMonthlySavings > 0 ? Math.round(currentMonthlySavings) : 2000000;
+
+    setMonthlyExpense(expVal);
+    setMonthlyExpenseInput(formatCommas(expVal));
     setCurrentAge(25);
+    setCurrentAgeInput('25');
     setRetirementAge(60);
+    setRetirementAgeInput('60');
     setInflationRate(4);
-    setInitialFund(currentInvestment > 0 ? Math.round(currentInvestment) : 50000000);
-    setMonthlyContribution(currentMonthlySavings > 0 ? Math.round(currentMonthlySavings) : 2000000);
+    setInitialFund(fundVal);
+    setInitialFundInput(formatCommas(fundVal));
+    setMonthlyContribution(contribVal);
+    setMonthlyContributionInput(formatCommas(contribVal));
     setExpectedReturnRate(8);
   };
 
   // Mathematical Formulas (4% Rule, Inflation & Annuity Compounding)
   const calculations = useMemo(() => {
-    const yearsToRetire = Math.max(1, retirementAge - currentAge);
+    const safeCurrentAge = Math.max(1, currentAge);
+    const safeRetirementAge = Math.max(safeCurrentAge + 1, retirementAge);
+    const yearsToRetire = Math.max(1, safeRetirementAge - safeCurrentAge);
     const monthsToRetire = yearsToRetire * 12;
 
     const futureMonthlyExpense = monthlyExpense * Math.pow(1 + inflationRate / 100, yearsToRetire);
@@ -284,7 +377,12 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
   };
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-2 sm:px-4 py-2">
+    <div
+      className="w-full max-w-6xl mx-auto px-2 sm:px-4 py-2"
+      onTouchStart={handleContainerTouchStart}
+      onTouchMove={handleContainerTouchMove}
+      onTouchEnd={handleContainerTouchEnd}
+    >
       {/* CLEAN 2-COLUMN MINIMALIST LAYOUT (NO HEADER BANNER, NO LOGO, NO PRESETS, NO EXCESSIVE CONTAINERS) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* ================= LEFT COLUMN: PARAMETER INPUT (5 COLS) ================= */}
@@ -323,7 +421,7 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
             {/* 1. Pengeluaran Bulanan & Inflasi */}
             <div className="py-4 space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-bold">Pengeluaran Bulanan</label>
+                <span className="font-bold">Pengeluaran Bulanan</span>
                 <span className="font-mono text-[11px] opacity-65">
                   {formatRupiah(monthlyExpense * 12)} / thn
                 </span>
@@ -334,29 +432,51 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
                 <input
                   type="text"
                   inputMode="numeric"
-                  value={formatCommas(monthlyExpense)}
-                  onChange={(e) => setMonthlyExpense(parseCommas(e.target.value))}
+                  value={monthlyExpenseInput}
+                  onFocus={handleTextInputFocus}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/[^0-9]/g, '');
+                    if (digits === '') {
+                      setMonthlyExpenseInput('');
+                      setMonthlyExpense(0);
+                    } else {
+                      const num = Number(digits);
+                      setMonthlyExpense(num);
+                      setMonthlyExpenseInput(formatCommas(num));
+                    }
+                  }}
                   className="w-full bg-transparent font-mono font-black text-lg outline-none"
-                  placeholder="4,000,000"
+                  placeholder="0"
                 />
               </div>
 
-              <div className="pt-1 space-y-1.5">
+              <div
+                className="pt-2 space-y-1.5"
+                onTouchStart={markSliderOrScrollActivity}
+                onPointerDown={markSliderOrScrollActivity}
+              >
                 <div className="flex items-center justify-between text-xs">
                   <span className="opacity-75 font-medium">Asumsi Inflasi Tahunan</span>
                   <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
                     {inflationRate}% / thn
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min="1"
-                  max="10"
-                  step="0.5"
-                  value={inflationRate}
-                  onChange={(e) => setInflationRate(Number(e.target.value))}
-                  className="w-full accent-[#2563eb] h-1.5 rounded-lg cursor-pointer bg-current/15"
-                />
+                <div className="py-1">
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    step="0.5"
+                    value={inflationRate}
+                    onTouchStart={markSliderOrScrollActivity}
+                    onTouchEnd={markSliderOrScrollActivity}
+                    onChange={(e) => {
+                      markSliderOrScrollActivity();
+                      setInflationRate(Number(e.target.value));
+                    }}
+                    className="w-full accent-[#2563eb] h-1.5 rounded-lg cursor-pointer bg-current/15"
+                  />
+                </div>
               </div>
             </div>
 
@@ -370,52 +490,115 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
               </div>
 
               <div className="grid grid-cols-2 divide-x divide-current/10 pt-1">
-                <div className="pr-4 space-y-1.5">
+                <div className="pr-4 space-y-2">
                   <span className="text-[11px] opacity-70 block">Usia Sekarang</span>
                   <div className="flex items-baseline gap-1">
                     <input
-                      type="number"
-                      min="15"
-                      max="80"
-                      value={currentAge}
-                      onChange={(e) => setCurrentAge(Math.max(1, Number(e.target.value)))}
+                      type="text"
+                      inputMode="numeric"
+                      value={currentAgeInput}
+                      onFocus={handleTextInputFocus}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
+                        setCurrentAgeInput(digits);
+                        if (digits !== '') {
+                          setCurrentAge(Number(digits));
+                        }
+                      }}
+                      onBlur={() => {
+                        const parsed = Number(currentAgeInput);
+                        const validAge = !currentAgeInput || isNaN(parsed) || parsed < 1 ? 25 : Math.min(85, parsed);
+                        setCurrentAge(validAge);
+                        setCurrentAgeInput(String(validAge));
+                        if (retirementAge <= validAge) {
+                          const nextRetire = validAge + 1;
+                          setRetirementAge(nextRetire);
+                          setRetirementAgeInput(String(nextRetire));
+                        }
+                      }}
+                      placeholder="25"
                       className="w-12 bg-transparent font-mono font-black text-xl outline-none border-b border-current/20 focus:border-[#2563eb]"
                     />
                     <span className="text-xs opacity-65">thn</span>
                   </div>
-                  <input
-                    type="range"
-                    min="17"
-                    max="70"
-                    value={currentAge}
-                    onChange={(e) => setCurrentAge(Number(e.target.value))}
-                    className="w-full accent-[#2563eb] h-1.5 rounded-lg cursor-pointer bg-current/15"
-                  />
+                  <div
+                    className="py-1"
+                    onTouchStart={markSliderOrScrollActivity}
+                    onPointerDown={markSliderOrScrollActivity}
+                  >
+                    <input
+                      type="range"
+                      min="17"
+                      max="70"
+                      value={currentAge}
+                      onTouchStart={markSliderOrScrollActivity}
+                      onTouchEnd={markSliderOrScrollActivity}
+                      onChange={(e) => {
+                        markSliderOrScrollActivity();
+                        const val = Number(e.target.value);
+                        setCurrentAge(val);
+                        setCurrentAgeInput(String(val));
+                        if (retirementAge <= val) {
+                          setRetirementAge(val + 1);
+                          setRetirementAgeInput(String(val + 1));
+                        }
+                      }}
+                      className="w-full accent-[#2563eb] h-1.5 rounded-lg cursor-pointer bg-current/15"
+                    />
+                  </div>
                 </div>
 
-                <div className="pl-4 space-y-1.5">
+                <div className="pl-4 space-y-2">
                   <span className="text-[11px] opacity-70 block">Target Pensiun</span>
                   <div className="flex items-baseline gap-1">
                     <input
-                      type="number"
-                      min={currentAge + 1}
-                      max="90"
-                      value={retirementAge}
-                      onChange={(e) =>
-                        setRetirementAge(Math.max(currentAge + 1, Number(e.target.value)))
-                      }
+                      type="text"
+                      inputMode="numeric"
+                      value={retirementAgeInput}
+                      onFocus={handleTextInputFocus}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
+                        setRetirementAgeInput(digits);
+                        if (digits !== '') {
+                          setRetirementAge(Number(digits));
+                        }
+                      }}
+                      onBlur={() => {
+                        const parsed = Number(retirementAgeInput);
+                        const minRetire = Math.max(1, currentAge) + 1;
+                        const validRetire =
+                          !retirementAgeInput || isNaN(parsed) || parsed < minRetire
+                            ? Math.max(minRetire, 60)
+                            : Math.min(95, parsed);
+                        setRetirementAge(validRetire);
+                        setRetirementAgeInput(String(validRetire));
+                      }}
+                      placeholder="60"
                       className="w-12 bg-transparent font-mono font-black text-xl outline-none border-b border-current/20 focus:border-[#2563eb]"
                     />
                     <span className="text-xs opacity-65">thn</span>
                   </div>
-                  <input
-                    type="range"
-                    min={currentAge + 1}
-                    max="80"
-                    value={retirementAge}
-                    onChange={(e) => setRetirementAge(Number(e.target.value))}
-                    className="w-full accent-[#2563eb] h-1.5 rounded-lg cursor-pointer bg-current/15"
-                  />
+                  <div
+                    className="py-1"
+                    onTouchStart={markSliderOrScrollActivity}
+                    onPointerDown={markSliderOrScrollActivity}
+                  >
+                    <input
+                      type="range"
+                      min={Math.max(1, currentAge) + 1}
+                      max="80"
+                      value={Math.max(Math.max(1, currentAge) + 1, retirementAge)}
+                      onTouchStart={markSliderOrScrollActivity}
+                      onTouchEnd={markSliderOrScrollActivity}
+                      onChange={(e) => {
+                        markSliderOrScrollActivity();
+                        const val = Number(e.target.value);
+                        setRetirementAge(val);
+                        setRetirementAgeInput(String(val));
+                      }}
+                      className="w-full accent-[#2563eb] h-1.5 rounded-lg cursor-pointer bg-current/15"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -423,17 +606,28 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
             {/* 3. Modal Investasi Awal */}
             <div className="py-4 space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-bold">Modal Investasi Awal Saat Ini</label>
+                <span className="font-bold">Modal Investasi Awal Saat Ini</span>
               </div>
               <div className="flex items-center border-b border-current/20 focus-within:border-[#2563eb] pb-1.5 transition">
                 <span className="text-sm font-bold opacity-60 mr-2 select-none">Rp</span>
                 <input
                   type="text"
                   inputMode="numeric"
-                  value={formatCommas(initialFund)}
-                  onChange={(e) => setInitialFund(parseCommas(e.target.value))}
+                  value={initialFundInput}
+                  onFocus={handleTextInputFocus}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/[^0-9]/g, '');
+                    if (digits === '') {
+                      setInitialFundInput('');
+                      setInitialFund(0);
+                    } else {
+                      const num = Number(digits);
+                      setInitialFund(num);
+                      setInitialFundInput(formatCommas(num));
+                    }
+                  }}
                   className="w-full bg-transparent font-mono font-black text-lg outline-none"
-                  placeholder="50,000,000"
+                  placeholder="0"
                 />
               </div>
             </div>
@@ -441,7 +635,7 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
             {/* 4. Investasi Rutin Bulanan & Return Tahunan */}
             <div className="py-4 space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-bold">Investasi Rutin per Bulan</label>
+                <span className="font-bold">Investasi Rutin per Bulan</span>
                 <span className="font-mono text-[11px] opacity-65">
                   {formatRupiah(monthlyContribution * 12)} / thn
                 </span>
@@ -452,29 +646,51 @@ Passive Income Bulanan Aman: ${formatRupiah(calculations.safeMonthlyWithdrawalAt
                 <input
                   type="text"
                   inputMode="numeric"
-                  value={formatCommas(monthlyContribution)}
-                  onChange={(e) => setMonthlyContribution(parseCommas(e.target.value))}
+                  value={monthlyContributionInput}
+                  onFocus={handleTextInputFocus}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/[^0-9]/g, '');
+                    if (digits === '') {
+                      setMonthlyContributionInput('');
+                      setMonthlyContribution(0);
+                    } else {
+                      const num = Number(digits);
+                      setMonthlyContribution(num);
+                      setMonthlyContributionInput(formatCommas(num));
+                    }
+                  }}
                   className="w-full bg-transparent font-mono font-black text-lg outline-none"
-                  placeholder="2,000,000"
+                  placeholder="0"
                 />
               </div>
 
-              <div className="pt-1 space-y-1.5">
+              <div
+                className="pt-2 space-y-1.5"
+                onTouchStart={markSliderOrScrollActivity}
+                onPointerDown={markSliderOrScrollActivity}
+              >
                 <div className="flex items-center justify-between text-xs">
                   <span className="opacity-75 font-medium">Target Return Portofolio</span>
                   <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                     {expectedReturnRate}% / thn
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min="4"
-                  max="18"
-                  step="0.5"
-                  value={expectedReturnRate}
-                  onChange={(e) => setExpectedReturnRate(Number(e.target.value))}
-                  className="w-full accent-emerald-500 h-1.5 rounded-lg cursor-pointer bg-current/15"
-                />
+                <div className="py-1">
+                  <input
+                    type="range"
+                    min="4"
+                    max="18"
+                    step="0.5"
+                    value={expectedReturnRate}
+                    onTouchStart={markSliderOrScrollActivity}
+                    onTouchEnd={markSliderOrScrollActivity}
+                    onChange={(e) => {
+                      markSliderOrScrollActivity();
+                      setExpectedReturnRate(Number(e.target.value));
+                    }}
+                    className="w-full accent-emerald-500 h-1.5 rounded-lg cursor-pointer bg-current/15"
+                  />
+                </div>
               </div>
             </div>
           </div>
