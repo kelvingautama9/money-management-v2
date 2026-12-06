@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { GlassSettings, PersistedUser } from '../types';
 import { User } from 'firebase/auth';
 import { triggerHaptic } from '../lib/haptics';
+import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
 import { Calendar, RefreshCw, Plus, X } from 'lucide-react';
 
 interface GoogleSheetMonthTabBarProps {
@@ -62,27 +63,23 @@ export const GoogleSheetMonthTabBar: React.FC<GoogleSheetMonthTabBarProps> = ({
         <span className="text-xs font-medium text-slate-500 dark:text-slate-400 hidden sm:inline">
           Periode:
         </span>
-        <select
+        <FrostedGlassSelect
           value={currentSheet}
-          onChange={(e) => {
+          onChange={(val) => {
             triggerHaptic('selection');
-            onSelectSheet(e.target.value);
+            onSelectSheet(val);
           }}
-          className="bg-transparent text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none cursor-pointer py-1 pr-2 max-w-[200px] truncate"
+          className="text-xs sm:text-sm max-w-[200px]"
         >
           {sheetsList.map((sheet) => {
             const count = txCountsByMonth[sheet] || txCountsByMonth[sheet.toUpperCase()] || 0;
             return (
-              <option
-                key={sheet}
-                value={sheet}
-                className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1"
-              >
+              <option key={sheet} value={sheet}>
                 {sheet} {count > 0 ? `(${count} tx)` : ''}
               </option>
             );
           })}
-        </select>
+        </FrostedGlassSelect>
       </div>
 
       {/* Action Buttons */}

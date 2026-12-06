@@ -16,6 +16,7 @@ import {
   normalizeMonthTitleCase
 } from '../lib/sheetStyles';
 import { triggerHaptic } from '../lib/haptics';
+import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
 import {
   Plus,
   ArrowDownLeft,
@@ -541,25 +542,27 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
           {/* Filter Tipe */}
           <div>
-            <select
+            <FrostedGlassSelect
               value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
+              isDark={isDark}
+              onChange={(val) => setFilterType(val)}
+              className="w-full px-3 py-2 rounded-xl text-xs"
             >
               <option value="all">Semua Tipe</option>
               <option value="Expense">Pengeluaran</option>
               <option value="Income">Pemasukan</option>
               <option value="Transfer Keluar">Transfer Keluar</option>
               <option value="Transfer Masuk">Transfer Masuk</option>
-            </select>
+            </FrostedGlassSelect>
           </div>
 
           {/* Filter Kategori */}
           <div>
-            <select
+            <FrostedGlassSelect
               value={filterKategori}
-              onChange={(e) => setFilterKategori(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
+              isDark={isDark}
+              onChange={(val) => setFilterKategori(val)}
+              className="w-full px-3 py-2 rounded-xl text-xs"
             >
               <option value="all">Semua Kategori</option>
               {AVAILABLE_CATEGORIES.map((k) => (
@@ -567,7 +570,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                   {k}
                 </option>
               ))}
-            </select>
+            </FrostedGlassSelect>
           </div>
         </div>
 
@@ -870,17 +873,18 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                   <label className="text-xs font-semibold opacity-75">
                     Periode Bulan
                   </label>
-                  <select
+                  <FrostedGlassSelect
                     value={normalizeMonthTitleCase(bulan)}
-                    onChange={(e) => setBulan(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold border border-current/20 bg-transparent cursor-pointer"
+                    isDark={isDark}
+                    onChange={(val) => setBulan(val)}
+                    className="px-3 py-1.5 rounded-lg text-xs"
                   >
                     {SHEET_MONTHS.map((m) => (
-                      <option key={m} value={m} className="bg-slate-900 text-white">
+                      <option key={m} value={m}>
                         {m}
                       </option>
                     ))}
-                  </select>
+                  </FrostedGlassSelect>
                 </div>
               </div>
             )}
@@ -1090,30 +1094,32 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                   <label className="text-[11px] opacity-70 font-bold block mb-1">
                     Tipe
                   </label>
-                  <select
+                  <FrostedGlassSelect
                     value={editingTx.tipe}
-                    onChange={(e) => setEditingTx({ ...editingTx, tipe: e.target.value as TransactionType })}
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
+                    isDark={isDark}
+                    onChange={(val) => setEditingTx({ ...editingTx, tipe: val as TransactionType })}
+                    className="w-full px-3 py-2 rounded-xl text-xs"
                   >
                     <option value="Expense">Pengeluaran</option>
                     <option value="Income">Pemasukan</option>
                     <option value="Transfer Keluar">Transfer Keluar</option>
                     <option value="Transfer Masuk">Transfer Masuk</option>
-                  </select>
+                  </FrostedGlassSelect>
                 </div>
                 <div>
                   <label className="text-[11px] opacity-70 font-bold block mb-1">
                     Kategori
                   </label>
-                  <select
+                  <FrostedGlassSelect
                     value={editingTx.kategori}
-                    onChange={(e) => setEditingTx({ ...editingTx, kategori: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
+                    isDark={isDark}
+                    onChange={(val) => setEditingTx({ ...editingTx, kategori: val })}
+                    className="w-full px-3 py-2 rounded-xl text-xs"
                   >
                     {AVAILABLE_CATEGORIES.map((c) => (
                       <option key={c} value={c}>{c}</option>
                     ))}
-                  </select>
+                  </FrostedGlassSelect>
                 </div>
               </div>
 
@@ -1121,15 +1127,16 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                 <label className="text-[11px] opacity-70 font-bold block mb-1">
                   Rekening / Dompet
                 </label>
-                <select
+                <FrostedGlassSelect
                   value={editingTx.akun}
-                  onChange={(e) => setEditingTx({ ...editingTx, akun: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input cursor-pointer"
+                  isDark={isDark}
+                  onChange={(val) => setEditingTx({ ...editingTx, akun: val })}
+                  className="w-full px-3 py-2 rounded-xl text-xs"
                 >
                   {accountOptions.map((a) => (
                     <option key={a} value={a}>{a}</option>
                   ))}
-                </select>
+                </FrostedGlassSelect>
               </div>
 
               <div>

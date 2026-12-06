@@ -4,6 +4,7 @@ import { GlassSettings, ThemeMode, PersistedUser } from '../types';
 import { ActivePage } from './NavigationTabBar';
 import { User } from 'firebase/auth';
 import { triggerHaptic } from '../lib/haptics';
+import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
 import {
   LayoutDashboard,
   PlusCircle,
@@ -190,24 +191,21 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
           <div className="flex items-center gap-1.5">
             <div className="flex-1 min-w-0">
               {availableSheets.length > 0 && onSelectMonth ? (
-                <select
+                <FrostedGlassSelect
                   value={currentSheetName}
-                  onChange={(e) => {
+                  isDark={isDark}
+                  onChange={(val) => {
                     triggerHaptic('light');
-                    onSelectMonth(e.target.value);
+                    onSelectMonth(val);
                   }}
-                  className={`w-full text-[11px] font-bold rounded-lg px-2 py-1.5 border outline-none cursor-pointer truncate ${
-                    isDark
-                      ? 'bg-[#1a2130] border-[#2e3a4f] text-slate-100'
-                      : 'bg-white border-[#dfd7c6] text-[#1c1917]'
-                  }`}
+                  className="w-full text-[11px]"
                 >
                   {availableSheets.map((sh) => (
                     <option key={sh} value={sh}>
                       {sh}
                     </option>
                   ))}
-                </select>
+                </FrostedGlassSelect>
               ) : (
                 <div
                   className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg border truncate ${

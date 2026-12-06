@@ -4,6 +4,7 @@ import { ConfirmationModal } from './ConfirmationModal';
 import { GlassSettings, AccountBalance, Transaction } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
+import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
 import {
   CheckCircle2,
   AlertCircle,
@@ -460,34 +461,34 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
               <label className="block mb-1 font-bold text-[11px] opacity-75">
                 Dari Rekening Sumber
               </label>
-              <select
+              <FrostedGlassSelect
                 value={fromAcc}
-                onChange={(e) => setFromAcc(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl text-xs liquid-glass-input cursor-pointer"
+                onChange={(val) => setFromAcc(val)}
+                className="w-full px-3 py-2.5 rounded-xl text-xs"
               >
                 {accounts.map((a) => (
                   <option key={a.nama} value={a.nama}>
                     {a.nama} ({formatRupiah(a.totalSaldo)})
                   </option>
                 ))}
-              </select>
+              </FrostedGlassSelect>
             </div>
 
             <div>
               <label className="block mb-1 font-bold text-[11px] opacity-75">
                 Ke Rekening Tujuan
               </label>
-              <select
+              <FrostedGlassSelect
                 value={toAcc}
-                onChange={(e) => setToAcc(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl text-xs liquid-glass-input cursor-pointer"
+                onChange={(val) => setToAcc(val)}
+                className="w-full px-3 py-2.5 rounded-xl text-xs"
               >
                 {accounts.map((a) => (
                   <option key={a.nama} value={a.nama}>
                     {a.nama}
                   </option>
                 ))}
-              </select>
+              </FrostedGlassSelect>
             </div>
 
             <div>

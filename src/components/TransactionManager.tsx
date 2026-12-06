@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { GlassContainer } from './GlassContainer';
 import { GlassButton } from './GlassButton';
 import { ConfirmationModal } from './ConfirmationModal';
+import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
 import {
   Transaction,
   GlassSettings,
@@ -288,42 +289,42 @@ export const TransactionManager: React.FC<TransactionManagerProps> = ({
         </div>
 
         {/* Filter Type */}
-        <select
+        <FrostedGlassSelect
           value={filterType}
-          onChange={(e) => setFilterType(e.target.value)}
-          className="px-3 py-2 rounded-xl text-xs liquid-glass-input"
+          onChange={(val) => setFilterType(val)}
+          className="px-3 py-2 rounded-xl text-xs"
         >
-          <option value="all" className="bg-slate-900">Semua Tipe Transaksi</option>
-          <option value="Income" className="bg-slate-900">Income (Pemasukan)</option>
-          <option value="Expense" className="bg-slate-900">Expense (Pengeluaran)</option>
-          <option value="Transfer Keluar" className="bg-slate-900">Transfer Keluar</option>
-          <option value="Transfer Masuk" className="bg-slate-900">Transfer Masuk</option>
-          <option value="Saldo Bulan Lalu" className="bg-slate-900">Saldo Bulan Lalu</option>
-        </select>
+          <option value="all">Semua Tipe Transaksi</option>
+          <option value="Income">Income (Pemasukan)</option>
+          <option value="Expense">Expense (Pengeluaran)</option>
+          <option value="Transfer Keluar">Transfer Keluar</option>
+          <option value="Transfer Masuk">Transfer Masuk</option>
+          <option value="Saldo Bulan Lalu">Saldo Bulan Lalu</option>
+        </FrostedGlassSelect>
 
         {/* Filter Kategori */}
-        <select
+        <FrostedGlassSelect
           value={filterKategori}
-          onChange={(e) => setFilterKategori(e.target.value)}
-          className="px-3 py-2 rounded-xl text-xs liquid-glass-input"
+          onChange={(val) => setFilterKategori(val)}
+          className="px-3 py-2 rounded-xl text-xs"
         >
-          <option value="all" className="bg-slate-900">Semua Kategori</option>
+          <option value="all">Semua Kategori</option>
           {AVAILABLE_CATEGORIES.map((k) => (
-            <option key={k} value={k} className="bg-slate-900">{k}</option>
+            <option key={k} value={k}>{k}</option>
           ))}
-        </select>
+        </FrostedGlassSelect>
 
         {/* Filter Akun */}
-        <select
+        <FrostedGlassSelect
           value={filterAkun}
-          onChange={(e) => setFilterAkun(e.target.value)}
-          className="px-3 py-2 rounded-xl text-xs liquid-glass-input"
+          onChange={(val) => setFilterAkun(val)}
+          className="px-3 py-2 rounded-xl text-xs"
         >
-          <option value="all" className="bg-slate-900">Semua Rekening / Akun</option>
+          <option value="all">Semua Rekening / Akun</option>
           {AVAILABLE_ACCOUNTS.map((a) => (
-            <option key={a} value={a} className="bg-slate-900">{a}</option>
+            <option key={a} value={a}>{a}</option>
           ))}
-        </select>
+        </FrostedGlassSelect>
 
         {/* Sort Order Toggle */}
         <button
@@ -563,56 +564,56 @@ export const TransactionManager: React.FC<TransactionManagerProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-slate-400 block mb-1 font-medium">Bulan Periode</label>
-                  <select
+                  <FrostedGlassSelect
                     value={normalizeMonthTitleCase(formBulan)}
-                    onChange={(e) => setFormBulan(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input"
+                    onChange={(val) => setFormBulan(val)}
+                    className="w-full px-3 py-2 rounded-xl text-xs"
                   >
                     {SHEET_MONTHS.map((m) => (
-                      <option key={m} value={m} className="bg-slate-900">{m}</option>
+                      <option key={m} value={m}>{m}</option>
                     ))}
-                  </select>
+                  </FrostedGlassSelect>
                 </div>
                 <div>
                   <label className="text-xs text-slate-400 block mb-1 font-medium">Tipe Transaksi</label>
-                  <select
+                  <FrostedGlassSelect
                     value={formTipe}
-                    onChange={(e) => setFormTipe(e.target.value as TransactionType)}
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input"
+                    onChange={(val) => setFormTipe(val as TransactionType)}
+                    className="w-full px-3 py-2 rounded-xl text-xs"
                   >
-                    <option value="Expense" className="bg-slate-900">Expense (Pengeluaran)</option>
-                    <option value="Income" className="bg-slate-900">Income (Pemasukan)</option>
-                    <option value="Transfer Keluar" className="bg-slate-900">Transfer Keluar</option>
-                    <option value="Transfer Masuk" className="bg-slate-900">Transfer Masuk</option>
-                    <option value="Saldo Bulan Lalu" className="bg-slate-900">Saldo Bulan Lalu</option>
-                  </select>
+                    <option value="Expense">Expense (Pengeluaran)</option>
+                    <option value="Income">Income (Pemasukan)</option>
+                    <option value="Transfer Keluar">Transfer Keluar</option>
+                    <option value="Transfer Masuk">Transfer Masuk</option>
+                    <option value="Saldo Bulan Lalu">Saldo Bulan Lalu</option>
+                  </FrostedGlassSelect>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-slate-400 block mb-1 font-medium">Kategori Pos</label>
-                  <select
+                  <FrostedGlassSelect
                     value={formKategori}
-                    onChange={(e) => setFormKategori(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input"
+                    onChange={(val) => setFormKategori(val)}
+                    className="w-full px-3 py-2 rounded-xl text-xs"
                   >
                     {AVAILABLE_CATEGORIES.map((k) => (
-                      <option key={k} value={k} className="bg-slate-900">{k}</option>
+                      <option key={k} value={k}>{k}</option>
                     ))}
-                  </select>
+                  </FrostedGlassSelect>
                 </div>
                 <div>
                   <label className="text-xs text-slate-400 block mb-1 font-medium">Rekening / Akun</label>
-                  <select
+                  <FrostedGlassSelect
                     value={formAkun}
-                    onChange={(e) => setFormAkun(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input"
+                    onChange={(val) => setFormAkun(val)}
+                    className="w-full px-3 py-2 rounded-xl text-xs"
                   >
                     {AVAILABLE_ACCOUNTS.map((a) => (
-                      <option key={a} value={a} className="bg-slate-900">{a}</option>
+                      <option key={a} value={a}>{a}</option>
                     ))}
-                  </select>
+                  </FrostedGlassSelect>
                 </div>
               </div>
 

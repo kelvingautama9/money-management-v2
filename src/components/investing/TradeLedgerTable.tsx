@@ -3,11 +3,11 @@
 import React, { useState, useMemo } from 'react';
 import { TradeRecord, TradeStatus } from '../../types';
 import { formatRupiah } from '../../lib/sheetsApi';
+import { FrostedGlassSelect } from '../ui/FrostedGlassSelect';
 import {
   Search,
   Edit2,
-  Trash2,
-  ChevronDown
+  Trash2
 } from 'lucide-react';
 
 interface TradeLedgerTableProps {
@@ -128,22 +128,16 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
           </div>
 
           {/* Status Dropdown */}
-          <div className="relative">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className={`border text-xs rounded-lg px-3 py-1.5 outline-none font-semibold cursor-pointer appearance-none pr-7 ${
-                isDark
-                  ? 'bg-[#131822] border-white/10 text-slate-200'
-                  : 'bg-white/70 border-black/15 text-slate-700'
-              }`}
-            >
-              <option value="ALL">Semua Status</option>
-              <option value="Floating">Floating Saja</option>
-              <option value="Realized">Realized Saja</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
-          </div>
+          <FrostedGlassSelect
+            value={statusFilter}
+            isDark={isDark}
+            onChange={(val) => setStatusFilter(val as any)}
+            className="min-w-[138px]"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="Floating">Floating Saja</option>
+            <option value="Realized">Realized Saja</option>
+          </FrostedGlassSelect>
         </div>
       </div>
 
