@@ -49,10 +49,8 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
 
   const headerSurface =
     theme === 'dark'
-      ? 'bg-[#131822] border-[#263042] text-[#f8fafc]'
-      : theme === 'light'
-      ? 'bg-white border-[#cbd5e1] text-[#0f172a]'
-      : 'bg-white border-[#dfd7c6] text-[#1c1917]';
+      ? 'bg-slate-900/65 backdrop-blur-md backdrop-saturate-150 border-slate-700/70 text-[#f8fafc]'
+      : 'bg-slate-200/65 backdrop-blur-md backdrop-saturate-150 border-slate-300/75 text-[#0f172a]';
 
   return (
     <header
