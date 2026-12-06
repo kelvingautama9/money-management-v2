@@ -29,14 +29,14 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-              Dana Darurat (Emergency Fund)
+              Dana Darurat
             </h3>
             <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
               • {percent}% Tercapai
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Disimpan di akun <strong className="text-slate-700 dark:text-slate-200">Blu BCA - Savings</strong> untuk perlindungan finansial
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+            Blu BCA - Savings
           </p>
         </div>
 

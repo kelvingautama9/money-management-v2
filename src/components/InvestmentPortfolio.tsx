@@ -111,6 +111,9 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
   const [formDeposit, setFormDeposit] = useState('');
   const [formColor, setFormColor] = useState('#38bdf8');
 
+  const isDark = settings.themeMode === 'dark';
+  const isLight = !isDark;
+
   // Dynamic month-synchronized investment metrics (handles DCA, closing returns, and broker balances)
   const monthlyMetrics = useMemo(() => {
     if (!sheetConnected) {
@@ -299,169 +302,71 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
       )}
       <GlassContainer settings={settings} className="p-5 sm:p-6">
         {/* Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
-          <div>
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center">
-                <LineChart className="w-4 h-4 text-slate-200" />
-              </div>
-              <h3 className="text-base font-bold text-white tracking-tight">
-                Portofolio Multi-Aset & Rekap PnL
-              </h3>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Monitoring performa investasi, alokasi broker, dan valuasi aset
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-white/10">
+          <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+            Portofolio Investasi
+          </h3>
 
-          {/* Action Buttons: Ekspor Laporan Bulanan (PDF) + Add Broker (Focused on Real Active Assets) */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Single Consolidated Action Button: Ekspor Laporan Bulanan (PDF) */}
+          {/* Action Buttons: Compact iOS Frosted Glass PDF Button + Add Broker */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               id="btn-export-pdf-invest-portfolio"
+              type="button"
               onClick={() => {
                 triggerHaptic('medium');
                 setIsAuditModalOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm border border-slate-700 transition-all active:scale-95 cursor-pointer"
-              title="Ekspor Laporan Bulanan (PDF) Portofolio & Keuangan"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs backdrop-blur-xl border transition-all active:scale-95 cursor-pointer ${
+                isDark
+                  ? 'bg-gradient-to-b from-white/15 to-white/[0.05] hover:from-white/20 hover:to-white/10 border-white/15 text-white shadow-[0_4px_12px_-2px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)]'
+                  : 'bg-gradient-to-b from-white/85 to-slate-100/65 hover:from-white hover:to-slate-100/85 border-slate-200/90 text-slate-800 shadow-[0_4px_12px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.95)]'
+              }`}
+              title="Ekspor Laporan PDF"
             >
-              <FileDown className="w-3.5 h-3.5 text-slate-300" />
-              <span>Ekspor Laporan (PDF)</span>
+              <FileDown className="w-3.5 h-3.5 opacity-80" />
+              <span>PDF</span>
             </button>
 
-            {/* Add Asset / Broker Button */}
             <button
+              type="button"
               onClick={handleOpenAdd}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs transition-all active:scale-95 cursor-pointer"
+              className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs transition-all active:scale-95 cursor-pointer shadow-xs"
               title="Tambah Portofolio Broker / Wallet Baru"
             >
-              <Plus className="w-3.5 h-3.5 text-emerald-400" />
+              <Plus className="w-3.5 h-3.5" />
               <span>Tambah Broker</span>
             </button>
           </div>
         </div>
 
-        {/* Google Sheets Sync Bar */}
-        {sheetConnected ? (
-          <div className="mt-4 p-3 rounded-xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-              <span className="text-slate-600 dark:text-slate-300 truncate">
-                File: <strong className="text-slate-900 dark:text-white font-medium">{spreadsheetTitle || 'INVESTMENT'}</strong> • Tab: <strong className="text-slate-900 dark:text-white font-medium">{tabTitle || 'INVESTMENT'}</strong>
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
-              <button
-                onClick={() => onRefresh && onRefresh()}
-                disabled={isSyncing}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 text-xs font-medium transition cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>{isSyncing ? 'Sinkron...' : 'Sync'}</span>
-              </button>
-              <button
-                onClick={() => setShowChangeSheet(!showChangeSheet)}
-                className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 text-xs font-medium transition cursor-pointer"
-              >
-                {showChangeSheet ? 'Tutup' : 'Ganti File'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-4 p-3.5 rounded-xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-              <span className="text-slate-700 dark:text-slate-300 font-medium">
-                Google Sheet Portofolio belum terhubung
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                placeholder="Link / ID Google Sheet..."
-                value={inputSheetId}
-                onChange={(e) => setInputSheetId(e.target.value)}
-                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-xs placeholder:text-slate-400 focus:outline-none w-48 font-mono"
-              />
-              <button
-                onClick={() => {
-                  if (inputSheetId.trim() && onConnectSpreadsheet) {
-                    onConnectSpreadsheet(inputSheetId.trim());
-                    setInputSheetId('');
-                  }
-                }}
-                className="px-3 py-1 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold transition cursor-pointer shrink-0"
-              >
-                Hubungkan
-              </button>
-              {onAutoDiscoverProject && (
-                <button
-                  onClick={() => onAutoDiscoverProject()}
-                  disabled={isSyncing}
-                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-300 text-xs font-medium hover:bg-slate-200 dark:hover:bg-white/10 transition cursor-pointer shrink-0"
-                >
-                  Cari File
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Change Sheet Collapsible Dropdown */}
-        {showChangeSheet && (
-          <div className="mt-2 p-3 rounded-xl bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200 dark:border-white/15 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
-            <input
-              type="text"
-              placeholder="Tempel ID atau Link Google Spreadsheet baru..."
-              value={inputSheetId}
-              onChange={(e) => setInputSheetId(e.target.value)}
-              className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white text-xs placeholder:text-slate-400 focus:outline-none font-mono"
-            />
-            <button
-              onClick={() => {
-                if (inputSheetId.trim() && onConnectSpreadsheet) {
-                  onConnectSpreadsheet(inputSheetId.trim());
-                  setInputSheetId('');
-                  setShowChangeSheet(false);
-                }
-              }}
-              className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-xs transition cursor-pointer"
-            >
-              Simpan & Hubungkan
-            </button>
-          </div>
-        )}
-
         {/* Total Valuasi Portofolio Hero Banner */}
         <div className="my-5 p-4 sm:p-5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                Valuasi Portofolio • {currentSheetName}
+          <div className="space-y-1">
+            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+              Valuasi • {currentSheetName}
+            </span>
+            <div className="pt-0.5">
+              <span className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white font-mono tracking-tight block">
+                {formatRupiah(totalCurrentInvestment)}
               </span>
-              <div className="flex flex-wrap items-baseline gap-2 sm:gap-3">
-                <span className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white font-mono tracking-tight">
-                  {formatRupiah(totalCurrentInvestment)}
+              {totalDCA > 0 && (
+                <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400 block mt-1">
+                  +{formatRupiah(totalDCA)} DCA
                 </span>
-                {totalDCA > 0 && (
-                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                    +{formatRupiah(totalDCA)} DCA
-                  </span>
-                )}
-                {pureProfit !== 0 && (
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-md ${
+              )}
+              {pureProfit !== 0 && (
+                <span
+                  className={`inline-block mt-1 text-xs font-semibold ${
                     pureProfit >= 0
-                      ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
-                      : 'text-rose-600 dark:text-rose-400 bg-rose-500/10'
-                  }`}>
-                    {pureProfit >= 0 ? `+${formatRupiah(pureProfit)}` : formatRupiah(pureProfit)} ({purePnl >= 0 ? `+${purePnl}%` : `${purePnl}%`}) Return
-                  </span>
-                )}
-              </div>
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {pureProfit >= 0 ? `+${formatRupiah(pureProfit)}` : formatRupiah(pureProfit)} ({purePnl >= 0 ? `+${purePnl}%` : `${purePnl}%`}) Return
+                </span>
+              )}
             </div>
-
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="pt-1 text-xs text-slate-500 dark:text-slate-400 font-medium">
               <span>{activeAssets.length} Broker Aktif</span>
             </div>
           </div>
@@ -626,21 +531,23 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
 
           {/* Right: Alokasi Portofolio (5 cols on lg) */}
           <div className="lg:col-span-5 p-4 sm:p-5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.02] border border-slate-200 dark:border-white/10 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-start justify-between gap-3 mb-3 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
               <div>
-                <div className="flex items-center gap-1.5">
-                  <PieChartIcon className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-200">
-                    Alokasi Aset • {currentSheetName}
-                  </span>
-                </div>
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-200 block">
+                  Alokasi Aset
+                </span>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Porsi instrumen & broker aktif
                 </p>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-white/10 text-slate-800 dark:text-slate-300 border border-slate-300 dark:border-white/15">
-                Total: {formatRupiah(totalCurrentInvestment)}
-              </span>
+              <div className="text-right shrink-0">
+                <span className="text-[9px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500 block">
+                  Total
+                </span>
+                <span className="text-xs font-mono font-extrabold text-slate-900 dark:text-white tabular-nums">
+                  {formatRupiah(totalCurrentInvestment)}
+                </span>
+              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center justify-around gap-4 py-1">
@@ -699,92 +606,113 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
         </div>
       </GlassContainer>
 
-      {/* Add Asset Modal */}
+      {/* Add Asset Modal (Frosted Glass Minimalism) */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-md rounded-3xl bg-[#0e1224] border border-white/20 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                <Plus className="w-4 h-4 text-emerald-400" />
+        <div
+          className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-4 bg-slate-950/35 backdrop-blur-md animate-in fade-in duration-150"
+          onClick={() => !isAssetSaving && setIsAddModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-2xl border p-5 relative backdrop-blur-2xl transition-all ${
+              isDark
+                ? 'bg-[#131822]/85 border-white/15 text-[#f8fafc] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.65)]'
+                : 'bg-white/85 border-white/70 text-slate-900 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.18)]'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-current/10">
+              <h4 className="text-sm sm:text-base font-bold tracking-tight">
                 Tambah Portofolio / Broker Baru
               </h4>
               <button
+                type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white"
+                className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-current/10 opacity-65 hover:opacity-100 transition cursor-pointer"
+                aria-label="Tutup"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveAdd} className="space-y-3.5 text-xs">
+            <form onSubmit={handleSaveAdd} className="mt-4 space-y-3.5 text-xs">
               {modalError && (
-                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{modalError}</span>
                 </div>
               )}
               <div>
-                <label className="text-slate-300 block mb-1 font-medium">Nama Broker / Aset:</label>
+                <label className="block mb-1 font-bold text-[11px] opacity-75">
+                  Nama Broker / Aset
+                </label>
                 <input
                   type="text"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Contoh: Bibit (Reksadana) / Stockbit / Emas"
-                  className="w-full p-2.5 rounded-xl bg-white/5 border border-white/15 text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+                  placeholder="Contoh: Bibit (Reksadana), Stockbit, Emas"
+                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-medium"
                   required
                 />
               </div>
 
-              <div>
-                <label className="text-slate-300 block mb-1 font-medium">Nilai Akhir Bulan (Rp):</label>
-                <input
-                  type="number"
-                  value={formValue}
-                  onChange={(e) => setFormValue(e.target.value)}
-                  placeholder="0"
-                  className="w-full p-2.5 rounded-xl bg-white/5 border border-white/15 text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 font-bold text-[11px] opacity-75">
+                    Nilai Akhir Bulan (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    value={formValue}
+                    onChange={(e) => setFormValue(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block mb-1 font-bold text-[11px] opacity-75">
+                    Deposit / WD Bulan Ini (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    value={formDeposit}
+                    onChange={(e) => setFormDeposit(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="text-slate-300 block mb-1 font-medium">Deposit / WD Bulan Ini (Rp):</label>
-                <input
-                  type="number"
-                  value={formDeposit}
-                  onChange={(e) => setFormDeposit(e.target.value)}
-                  placeholder="0"
-                  className="w-full p-2.5 rounded-xl bg-white/5 border border-white/15 text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-300 block mb-1 font-medium">Warna Label Grafik:</label>
-                <div className="flex items-center gap-2">
+                <label className="block mb-1 font-bold text-[11px] opacity-75">
+                  Warna Label Grafik
+                </label>
+                <div className="flex items-center gap-2.5">
                   <input
                     type="color"
                     value={formColor}
                     onChange={(e) => setFormColor(e.target.value)}
-                    className="w-10 h-8 rounded bg-transparent cursor-pointer"
+                    className="w-9 h-7 rounded-lg border border-current/20 bg-transparent cursor-pointer"
                   />
-                  <span className="text-slate-400 font-mono text-[11px]">{formColor}</span>
+                  <span className="font-mono text-[11px] opacity-70">{formColor}</span>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
+              <div className="flex justify-end gap-2 pt-3.5 border-t border-current/10">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs transition"
+                  className="px-4 py-2 rounded-xl border border-current/15 text-xs font-bold hover:bg-current/5 transition cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={isAssetSaving}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs shadow-md transition active:scale-95 disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
                 >
-                  {isAssetSaving ? 'Menyimpan ke Sheet...' : 'Simpan Aset Baru'}
+                  {isAssetSaving ? 'Menyimpan...' : 'Simpan'}
                 </button>
               </div>
             </form>
@@ -792,80 +720,101 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
         </div>
       )}
 
-      {/* Edit Asset Modal */}
+      {/* Edit Asset Modal (Frosted Glass Minimalism) */}
       {editingAsset && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-md rounded-3xl bg-[#0e1224] border border-white/20 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-sky-400" />
+        <div
+          className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-4 bg-slate-950/35 backdrop-blur-md animate-in fade-in duration-150"
+          onClick={() => !isAssetSaving && setEditingAsset(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-2xl border p-5 relative backdrop-blur-2xl transition-all ${
+              isDark
+                ? 'bg-[#131822]/85 border-white/15 text-[#f8fafc] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.65)]'
+                : 'bg-white/85 border-white/70 text-slate-900 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.18)]'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-current/10">
+              <h4 className="text-sm sm:text-base font-bold tracking-tight">
                 Edit Aset / Broker ({editingAsset.nama})
               </h4>
               <button
+                type="button"
                 onClick={() => setEditingAsset(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white"
+                className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-current/10 opacity-65 hover:opacity-100 transition cursor-pointer"
+                aria-label="Tutup"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
+            <form onSubmit={handleSaveEdit} className="mt-4 space-y-3.5 text-xs">
               {modalError && (
-                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{modalError}</span>
                 </div>
               )}
               <div>
-                <label className="text-slate-300 block mb-1 font-medium">Nama Broker / Aset:</label>
+                <label className="block mb-1 font-bold text-[11px] opacity-75">
+                  Nama Broker / Aset
+                </label>
                 <input
                   type="text"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-white/5 border border-white/15 text-white focus:border-sky-400 focus:outline-none"
+                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-medium"
                   required
                 />
               </div>
 
-              <div>
-                <label className="text-slate-300 block mb-1 font-medium">Nilai Akhir Bulan (Rp):</label>
-                <input
-                  type="number"
-                  value={formValue}
-                  onChange={(e) => setFormValue(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-white/5 border border-white/15 text-white focus:border-sky-400 focus:outline-none"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 font-bold text-[11px] opacity-75">
+                    Nilai Akhir Bulan (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    value={formValue}
+                    onChange={(e) => setFormValue(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block mb-1 font-bold text-[11px] opacity-75">
+                    Deposit / WD Bulan Ini (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    value={formDeposit}
+                    onChange={(e) => setFormDeposit(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="text-slate-300 block mb-1 font-medium">Deposit / WD Bulan Ini (Rp):</label>
-                <input
-                  type="number"
-                  value={formDeposit}
-                  onChange={(e) => setFormDeposit(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-white/5 border border-white/15 text-white focus:border-sky-400 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-300 block mb-1 font-medium">Warna Label Grafik:</label>
-                <div className="flex items-center gap-2">
+                <label className="block mb-1 font-bold text-[11px] opacity-75">
+                  Warna Label Grafik
+                </label>
+                <div className="flex items-center gap-2.5">
                   <input
                     type="color"
                     value={formColor}
                     onChange={(e) => setFormColor(e.target.value)}
-                    className="w-10 h-8 rounded bg-transparent cursor-pointer"
+                    className="w-9 h-7 rounded-lg border border-current/20 bg-transparent cursor-pointer"
                   />
-                  <span className="text-slate-400 font-mono text-[11px]">{formColor}</span>
+                  <span className="font-mono text-[11px] opacity-70">{formColor}</span>
                 </div>
               </div>
 
-              <div className="flex justify-between items-center pt-3 border-t border-white/10">
+              <div className="flex justify-between items-center pt-3.5 border-t border-current/10">
                 <button
                   type="button"
                   onClick={() => handleDelete(editingAsset.nama)}
-                  className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs transition"
+                  className="px-3 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
                 >
                   Hapus Aset
                 </button>
@@ -873,16 +822,16 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingAsset(null)}
-                    className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs transition"
+                    className="px-4 py-2 rounded-xl border border-current/15 text-xs font-bold hover:bg-current/5 transition cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={isAssetSaving}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md transition active:scale-95 disabled:opacity-50"
+                    className="px-4 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
                   >
-                    {isAssetSaving ? 'Menyimpan...' : 'Perbarui Aset'}
+                    {isAssetSaving ? 'Menyimpan...' : 'Simpan'}
                   </button>
                 </div>
               </div>
@@ -906,33 +855,28 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
         />
       )}
 
-      {/* Secondary Drawer / Card: Simulasi Jangka Panjang (Kalkulator Pensiun & FIRE) */}
+      {/* Buka Kalkulator Simulasi (iOS Semi-Gradient Transparent Frosted Glass Button) */}
       {onOpenCalculator && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-white/10 border border-slate-300 dark:border-white/15 flex items-center justify-center text-slate-800 dark:text-slate-200 shrink-0">
-              <Calculator className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-bold text-slate-900 dark:text-white text-sm block">
-                Simulasi Jangka Panjang (Kalkulator Pensiun & FIRE)
-              </span>
-              <p className="text-slate-600 dark:text-slate-400 text-xs mt-0.5">
-                Proyeksikan akumulasi aset pensiun dan target kebebasan finansial jangka panjang (10–25 tahun).
-              </p>
-            </div>
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('medium');
+            onOpenCalculator();
+          }}
+          className={`w-full py-3.5 px-5 rounded-2xl backdrop-blur-2xl border flex items-center justify-between gap-3 transition-all active:scale-[0.99] cursor-pointer ${
+            isDark
+              ? 'bg-gradient-to-r from-white/[0.12] via-white/[0.07] to-white/[0.04] hover:from-white/[0.16] hover:to-white/[0.08] border-white/15 text-white shadow-[0_8px_24px_-6px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]'
+              : 'bg-gradient-to-r from-white/80 via-white/60 to-slate-100/70 hover:from-white/95 hover:to-white/80 border-white/80 text-slate-900 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.95)]'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <Calculator className="w-4 h-4 opacity-75 shrink-0" />
+            <span className="text-xs sm:text-sm font-bold tracking-tight">
+              Buka Kalkulator Simulasi
+            </span>
           </div>
-          <button
-            onClick={() => {
-              triggerHaptic('medium');
-              onOpenCalculator();
-            }}
-            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-700 dark:border-white/15 text-white font-bold flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer shrink-0"
-          >
-            <span>Buka Kalkulator Simulasi</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+          <ChevronRight className="w-4 h-4 opacity-60 shrink-0" />
+        </button>
       )}
 
       {/* Unified 1-Page Monthly Report Modal (Ekspor PDF & Cetak) */}
