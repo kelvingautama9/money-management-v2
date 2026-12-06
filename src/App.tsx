@@ -335,6 +335,7 @@ export default function App() {
   const [investingSheetId, setInvestingSheetId] = useState<number | undefined>(undefined);
   const [isInvestingSyncing, setIsInvestingSyncing] = useState(false);
   const [investingActiveSummaries, setInvestingActiveSummaries] = useState<ActiveAssetSummary[]>([]);
+  const [addPositionTrigger, setAddPositionTrigger] = useState<number>(0);
 
   const isDevMode = (user as any)?.isDevMode === true;
   const isSheetDisconnected = !spreadsheetId || spreadsheetId.startsWith('1x_SheetsID');
@@ -1755,7 +1756,18 @@ export default function App() {
 
       if (targetTab.toLowerCase() === sheetName.toLowerCase()) {
         setTransactions((prev) => {
-          const next = [createdTx, ...prev];
+          const maxRow = prev.reduce(
+            (max, item, idx) => Math.max(max, typeof item.rowIndex === 'number' ? item.rowIndex : idx + 2),
+            1
+          );
+          const txWithRow: Transaction = {
+            ...createdTx,
+            rowIndex:
+              createdTx.rowIndex && createdTx.rowIndex > maxRow
+                ? createdTx.rowIndex
+                : maxRow + 1
+          };
+          const next = [...prev, txWithRow];
           try {
             localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(next));
           } catch (e) {}
@@ -2309,6 +2321,7 @@ export default function App() {
                 onOpenProjectManager={() => setIsProjectManagerOpen(true)}
                 onOpenCalculator={() => setActivePage('calculator')}
                 onNavigateToCashflow={() => setActivePage('cashflow')}
+                onOpenAddPosition={() => setAddPositionTrigger((n) => n + 1)}
                 onOpenReport={() => setIsReportModalOpen(true)}
                 settings={glassSettings}
                 onToggleTheme={handleToggleTheme}
@@ -2316,8 +2329,12 @@ export default function App() {
                 availableSheets={availableSheets}
                 onSelectMonth={handleSelectMonth}
                 user={user}
-                isSyncing={isSyncing}
-                onSyncNow={handleSyncFromSheets}
+                isSyncing={activePage === 'investing' ? isInvestingSyncing || isSyncing : isSyncing}
+                onSyncNow={
+                  activePage === 'investing'
+                    ? () => handleRefreshInvestingTrades(undefined, false)
+                    : handleSyncFromSheets
+                }
                 txCountsByMonth={txCountsByMonth}
                 lastAutoSyncTime={lastAutoSyncTime}
               />
@@ -2531,6 +2548,7 @@ export default function App() {
                       currentSpreadsheetId={spreadsheetId}
                       onConnectSpreadsheet={handleConnectDirectSpreadsheet}
                       onAutoDiscoverProject={handleAutoDiscoverInvestmentSpreadsheet}
+                      openAddPositionTrigger={addPositionTrigger}
                       settings={glassSettings}
                     />
                   )}

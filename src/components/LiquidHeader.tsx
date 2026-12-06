@@ -19,6 +19,7 @@ interface LiquidHeaderProps {
   onOpenCalculator: () => void;
   onOpenReport?: () => void;
   onNavigateToCashflow: () => void;
+  onOpenAddPosition?: () => void;
   settings: GlassSettings;
   onToggleTheme: () => void;
   currentSheetName: string;
@@ -36,6 +37,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
   onOpenMobileSidebar,
   onToggleDesktopSidebar,
   onNavigateToCashflow,
+  onOpenAddPosition,
   settings,
   currentSheetName,
   isSyncing,
@@ -43,6 +45,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
 }) => {
   const theme = settings.themeMode || 'beige';
   const isDark = theme === 'dark';
+  const isInvestingPage = activePage === 'investing';
 
   const headerSurface =
     theme === 'dark'
@@ -81,11 +84,11 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             isDark ? 'text-slate-200' : 'text-[#1c1917]'
           }`}
         >
-          {activePage === 'investing' ? 'INVESTMENT' : currentSheetName}
+          {isInvestingPage ? 'INVESTMENT' : currentSheetName}
         </span>
       </div>
 
-      {/* Right: Minimal Refresh Icon + Quick Add */}
+      {/* Right: Minimal Refresh Icon + Contextual Quick Add (+ Posisi on Investment, + Catat elsewhere) */}
       <div className="flex items-center gap-2 shrink-0">
         {onSyncNow && (
           <button
@@ -105,13 +108,17 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
         <button
           onClick={() => {
             triggerHaptic('medium');
-            onNavigateToCashflow();
+            if (isInvestingPage && onOpenAddPosition) {
+              onOpenAddPosition();
+            } else {
+              onNavigateToCashflow();
+            }
           }}
           className="px-2.5 py-1 rounded-lg bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
-          title="Catat Mutasi Baru"
+          title={isInvestingPage ? 'Tambah Posisi Baru' : 'Catat Mutasi Baru'}
         >
           <Plus className="w-3.5 h-3.5 text-white" />
-          <span>Catat</span>
+          <span>{isInvestingPage ? 'Posisi' : 'Catat'}</span>
         </button>
       </div>
     </header>

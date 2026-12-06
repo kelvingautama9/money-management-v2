@@ -218,9 +218,34 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
   };
 
   const recentTxs = useMemo(() => {
-    return transactions
-      .filter((t) => t.tipe === 'Expense' || t.tipe === 'Income')
-      .slice(0, 6);
+    const valid = transactions.filter((t) => {
+      if (!t || (Number(t.jumlah) || 0) === 0) return false;
+      const katLower = (t.kategori || '').toLowerCase().trim();
+      if (
+        t.tipe === 'Saldo Bulan Lalu' ||
+        katLower.includes('saldo awal') ||
+        katLower.includes('saldo bulan lalu') ||
+        katLower.startsWith('total')
+      ) {
+        return false;
+      }
+      return (
+        t.tipe === 'Expense' ||
+        t.tipe === 'Income' ||
+        t.tipe === 'Transfer Keluar' ||
+        t.tipe === 'Transfer Masuk'
+      );
+    });
+
+    // Baca dari baris paling terakhir yang dibuat/di-create user (baris terbawah di Google Sheet)
+    return valid
+      .map((tx, idx) => ({
+        tx,
+        rowPos: typeof tx.rowIndex === 'number' && tx.rowIndex > 0 ? tx.rowIndex : idx + 1
+      }))
+      .sort((a, b) => b.rowPos - a.rowPos)
+      .slice(0, 6)
+      .map((item) => item.tx);
   }, [transactions]);
 
   return (
@@ -794,39 +819,46 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                     <p className="text-xs opacity-65 py-2 text-center">Belum ada transaksi tercatat.</p>
                   ) : (
                     <div className="divide-y divide-current/10">
-                      {recentTxs.map((tx) => (
-                        <div
-                          key={tx.id}
-                          className="py-2.5 flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {getCategoryIcon(tx.kategori)}
-                            <div className="min-w-0">
-                              <p className="font-bold truncate">
-                                {tx.tipe === 'Transfer Keluar'
-                                  ? 'Transfer Out'
-                                  : tx.tipe === 'Transfer Masuk'
-                                  ? 'Transfer In'
-                                  : tx.kategori}{' '}
-                                <span className="font-medium opacity-75">· {tx.akun}</span>
-                              </p>
-                              <p className="text-[11px] opacity-60 truncate">
-                                {tx.catatan || tx.tipe}
-                              </p>
-                            </div>
-                          </div>
-                          <span
-                            className={`font-mono font-extrabold tabular-nums shrink-0 ${
-                              tx.tipe === 'Income'
-                                ? 'text-[#047857] dark:text-emerald-400'
-                                : 'text-[#be123c] dark:text-rose-400'
-                            }`}
+                      {recentTxs.map((tx) => {
+                        const isInflow = tx.tipe === 'Income' || tx.tipe === 'Transfer Masuk';
+                        return (
+                          <div
+                            key={tx.id}
+                            className="py-2.5 flex items-center justify-between gap-2 text-xs"
                           >
-                            {tx.tipe === 'Income' ? '+' : '-'}
-                            {displayMoney(tx.jumlah)}
-                          </span>
-                        </div>
-                      ))}
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {getCategoryIcon(tx.kategori)}
+                              <div className="min-w-0">
+                                <p className="font-bold truncate">
+                                  {tx.tipe === 'Transfer Keluar'
+                                    ? tx.kategori && tx.kategori !== 'Transfer Internal'
+                                      ? `Transfer Out (${tx.kategori})`
+                                      : 'Transfer Out'
+                                    : tx.tipe === 'Transfer Masuk'
+                                    ? tx.kategori && tx.kategori !== 'Transfer Internal'
+                                      ? `Transfer In (${tx.kategori})`
+                                      : 'Transfer In'
+                                    : tx.kategori}{' '}
+                                  <span className="font-medium opacity-75">· {tx.akun}</span>
+                                </p>
+                                <p className="text-[11px] opacity-60 truncate">
+                                  {tx.catatan || tx.tipe}
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className={`font-mono font-extrabold tabular-nums shrink-0 ${
+                                isInflow
+                                  ? 'text-[#047857] dark:text-emerald-400'
+                                  : 'text-[#be123c] dark:text-rose-400'
+                              }`}
+                            >
+                              {isInflow ? '+' : '-'}
+                              {displayMoney(tx.jumlah)}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   {onNavigate && (

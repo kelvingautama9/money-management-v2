@@ -15,7 +15,6 @@ import {
   ResponsiveContainer,
   ReferenceLine
 } from 'recharts';
-import { TrendingUp, TrendingDown, ArrowUpRight, BarChart3, LineChart as LineIcon } from 'lucide-react';
 
 interface DetailedEquityChartProps {
   trades: TradeRecord[];
@@ -30,7 +29,6 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
 }) => {
   const [chartType, setChartType] = useState<'line' | 'bar'>('line');
 
-  // Process data for Line Chart:
   // Chronological curve of realized trades sorted by exit date, culminating in the current floating accumulator
   const lineChartData = useMemo(() => {
     const realizedTrades = trades
@@ -48,7 +46,6 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
       isLast?: boolean;
     }> = [];
 
-    // Map realized trades to chronological points
     realizedTrades.forEach((t) => {
       cumulativeProfit += t.labaBersih;
       let dateLabel = t.exitDate || t.entryDate;
@@ -68,7 +65,6 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
       });
     });
 
-    // Add active floating endpoint at the far right: "Saat Ini"
     const floatingTrades = trades.filter((t) => t.status === 'Floating');
     const totalFloatingProfit = floatingTrades.reduce((acc, t) => acc + t.labaBersih, 0);
     const finalTotalWithFloating = cumulativeProfit + totalFloatingProfit;
@@ -114,11 +110,9 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
 
     const lastTrade = trades.length > 0 ? trades[trades.length - 1] : null;
 
-    // Total floating capital for Net ROI calculation
     const totalModalFloating = floatingTrades.reduce((s, t) => s + t.nominalIdr, 0);
     const netRoi = totalModalFloating > 0 ? (totalLaba / totalModalFloating) * 100 : 0;
 
-    // Peak point date for dynamic reference line
     let peakDate = '';
     let maxVal = -Infinity;
     lineChartData.forEach((p) => {
@@ -138,7 +132,7 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
       lastTrade,
       peakDate
     };
-  }, [trades, lineChartData]);
+  }, [trades, lineChartData, sheetConnected]);
 
   // Bar Chart Data (Individual Trades)
   const barChartData = useMemo(() => {
@@ -153,7 +147,6 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
     }));
   }, [trades]);
 
-  // Format currency for Y axis (e.g. "Rp 2.4 Jt", "Rp 710 Rb")
   const formatYAxis = (val: number) => {
     const absVal = Math.abs(val);
     const sign = val < 0 ? '-' : '';
@@ -168,35 +161,34 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
     return `${sign}Rp ${absVal}`;
   };
 
-  // Custom Line Tooltip
   const CustomLineTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className={`p-3 rounded-xl text-xs shadow-2xl border font-mono ${
-          isDark
-            ? 'bg-slate-900 border-white/20 text-white'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}>
-          <div className="flex items-center justify-between gap-3 mb-1.5 pb-1 border-b border-white/10 dark:border-white/10">
+        <div
+          className={`p-3 rounded-xl text-xs shadow-lg border font-mono tabular-nums ${
+            isDark
+              ? 'bg-[#131822] border-white/15 text-white'
+              : 'bg-white border-slate-200 text-slate-900'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3 mb-1.5 pb-1 border-b border-current/10">
             <span className="font-bold">{data.label}</span>
             {data.isFloating && (
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-400 border border-sky-400/30">
-                Floating Aktif
-              </span>
+              <span className="text-[10px] font-bold text-sky-500">Floating Aktif</span>
             )}
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-4">
-              <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Kumulatif Laba:</span>
-              <strong className={data.cummulativePnl >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+              <span className="opacity-70">Kumulatif Laba:</span>
+              <strong className={data.cummulativePnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}>
                 {data.cummulativePnl >= 0 ? `+${formatRupiah(data.cummulativePnl)}` : formatRupiah(data.cummulativePnl)}
               </strong>
             </div>
             {data.asset !== 'FLOATING' && (
               <div className="flex items-center justify-between gap-4 text-[11px]">
-                <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Laba Posisi Ini:</span>
-                <span className={data.tradePnl >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                <span className="opacity-70">Laba Posisi Ini:</span>
+                <span className={data.tradePnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}>
                   {data.tradePnl >= 0 ? `+${formatRupiah(data.tradePnl)}` : formatRupiah(data.tradePnl)}
                 </span>
               </div>
@@ -208,38 +200,33 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
     return null;
   };
 
-  // Custom Bar Tooltip
   const CustomBarTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className={`p-3 rounded-xl text-xs shadow-2xl border font-mono ${
-          isDark
-            ? 'bg-slate-900 border-white/20 text-white'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}>
-          <div className="flex items-center justify-between gap-3 mb-1.5 pb-1 border-b border-white/10">
+        <div
+          className={`p-3 rounded-xl text-xs shadow-lg border font-mono tabular-nums ${
+            isDark
+              ? 'bg-[#131822] border-white/15 text-white'
+              : 'bg-white border-slate-200 text-slate-900'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3 mb-1.5 pb-1 border-b border-current/10">
             <span className="font-bold">
               #{data.index} {data.asset}
             </span>
-            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-              data.status === 'Floating'
-                ? 'bg-sky-500/20 text-sky-400 border-sky-400/30'
-                : 'bg-blue-500/20 text-blue-400 border-blue-400/30'
-            }`}>
-              {data.status}
-            </span>
+            <span className="text-[10px] font-bold opacity-75">{data.status}</span>
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-4">
-              <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Laba Bersih:</span>
-              <strong className={data.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+              <span className="opacity-70">Laba Bersih:</span>
+              <strong className={data.pnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}>
                 {data.pnl >= 0 ? `+${formatRupiah(data.pnl)}` : formatRupiah(data.pnl)}
               </strong>
             </div>
             <div className="flex items-center justify-between gap-4 text-[11px]">
-              <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Return:</span>
-              <span className={data.pnlPercent >= 0 ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>
+              <span className="opacity-70">Return:</span>
+              <span className={data.pnlPercent >= 0 ? 'text-emerald-500 font-bold' : 'text-rose-500 font-bold'}>
                 {data.pnlPercent >= 0 ? `+${data.pnlPercent}%` : `${data.pnlPercent}%`}
               </span>
             </div>
@@ -251,141 +238,151 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
   };
 
   return (
-    <div
-      className={`w-full rounded-2xl sm:rounded-3xl p-5 sm:p-7 border transition-all duration-300 shadow-xl relative overflow-hidden ${
-        isDark
-          ? 'bg-slate-900/80 border-white/10 text-white backdrop-blur-md'
-          : 'bg-white border-slate-200 text-slate-900 shadow-sm'
-      }`}
-    >
-      {/* Top Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h2 className={`text-sm font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-              Akumulasi Pertumbuhan Laba Bersih (Realized + Floating)
-            </h2>
-            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border ${
-              isDark
-                ? sheetConnected ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-rose-500/15 border-rose-500/30 text-rose-400'
-                : sheetConnected ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-rose-50 border-rose-200 text-rose-700'
-            }`}>
-              {sheetConnected ? 'Sinkron Google Sheet' : 'Terputus (Default Rp 0)'}
-            </span>
-          </div>
+    <div className="w-full pt-1 pb-5 border-b border-current/10 space-y-4">
+      {/* Uncontained Top Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="space-y-1.5">
+          <h2 className="text-[11px] font-extrabold uppercase tracking-wider opacity-65">
+            Pertumbuhan Laba Bersih (Realized + Floating)
+          </h2>
 
-          <div className="flex flex-wrap items-baseline gap-2.5">
-            <span className={`text-3xl sm:text-4xl font-black font-mono tracking-tight ${
-              chartMetrics.totalLaba >= 0
-                ? isDark ? 'text-white' : 'text-slate-900'
-                : 'text-red-400'
-            }`}>
-              {chartMetrics.totalLaba >= 0 ? `+${formatRupiah(chartMetrics.totalLaba)}` : formatRupiah(chartMetrics.totalLaba)}
+          {/* Big Number + Clean Unboxed Net ROI Text (Zero Container Badge) */}
+          <div className="flex flex-wrap items-baseline gap-3">
+            <span
+              className={`text-3xl sm:text-4xl font-black font-mono tabular-nums tracking-tight leading-none ${
+                chartMetrics.totalLaba >= 0
+                  ? isDark
+                    ? 'text-emerald-400'
+                    : 'text-[#047857]'
+                  : isDark
+                  ? 'text-rose-400'
+                  : 'text-[#be123c]'
+              }`}
+            >
+              {chartMetrics.totalLaba >= 0
+                ? `+${formatRupiah(chartMetrics.totalLaba)}`
+                : formatRupiah(chartMetrics.totalLaba)}
             </span>
-            <span className={`flex items-center gap-0.5 text-xs font-bold px-2 py-0.5 rounded-full font-mono border ${
-              chartMetrics.netRoi >= 0
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                : 'bg-red-500/15 border-red-500/30 text-red-400'
-            }`}>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>{chartMetrics.netRoi >= 0 ? `+${chartMetrics.netRoi}%` : `${chartMetrics.netRoi}%`} Net ROI</span>
+
+            <span
+              className={`text-xs sm:text-sm font-mono font-extrabold tabular-nums ${
+                chartMetrics.netRoi >= 0
+                  ? isDark
+                    ? 'text-emerald-400'
+                    : 'text-[#047857]'
+                  : isDark
+                  ? 'text-rose-400'
+                  : 'text-[#be123c]'
+              }`}
+            >
+              {chartMetrics.netRoi >= 0 ? `+${chartMetrics.netRoi}%` : `${chartMetrics.netRoi}%`}{' '}
+              <span className="text-[11px] font-medium opacity-65">Net ROI</span>
             </span>
           </div>
         </div>
 
-        {/* View Toggle */}
-        <div className={`p-1 rounded-xl border flex items-center gap-1 self-start sm:self-auto ${
-          isDark ? 'bg-slate-950 border-white/10' : 'bg-slate-100 border-slate-200'
-        }`}>
+        {/* Clean Segmented View Toggle */}
+        <div
+          className={`p-0.5 rounded-lg border flex items-center gap-0.5 self-start sm:self-auto ${
+            isDark ? 'bg-[#131822] border-white/10' : 'bg-black/[0.04] border-black/10'
+          }`}
+        >
           <button
             onClick={() => setChartType('line')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               chartType === 'line'
-                ? 'bg-blue-600 text-white shadow-md'
-                : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#1d4ed8] text-white'
+                : isDark
+                ? 'text-slate-400 hover:text-white'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <LineIcon className="w-3.5 h-3.5" />
-            <span>Kurva Akumulasi</span>
+            Kurva Akumulasi
           </button>
           <button
             onClick={() => setChartType('bar')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               chartType === 'bar'
-                ? 'bg-blue-600 text-white shadow-md'
-                : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#1d4ed8] text-white'
+                : isDark
+                ? 'text-slate-400 hover:text-white'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>Hasil Per Transaksi</span>
+            Hasil Per Transaksi
           </button>
         </div>
       </div>
 
-      {/* Sub-stats Row */}
-      <div className={`flex items-center justify-between flex-wrap gap-2 text-xs font-mono mb-5 pt-1 border-t ${
-        isDark ? 'border-white/5 text-slate-400' : 'border-slate-100 text-slate-600'
-      }`}>
+      {/* Sub-stats Strip */}
+      <div className="flex items-center justify-between flex-wrap gap-2 text-xs font-mono tabular-nums pt-2 border-t border-current/10 opacity-85">
         <div>
           {chartMetrics.lastTrade ? (
             <span>
               Transaksi Terakhir:{' '}
-              <strong className={chartMetrics.lastTrade.labaBersih >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+              <strong
+                className={
+                  chartMetrics.lastTrade.labaBersih >= 0
+                    ? isDark
+                      ? 'text-emerald-400'
+                      : 'text-[#047857]'
+                    : isDark
+                    ? 'text-rose-400'
+                    : 'text-[#be123c]'
+                }
+              >
                 {chartMetrics.lastTrade.labaBersih >= 0
                   ? `+${formatRupiah(chartMetrics.lastTrade.labaBersih)}`
                   : formatRupiah(chartMetrics.lastTrade.labaBersih)}
               </strong>
             </span>
           ) : (
-            <span>Transaksi Terakhir: <strong className="text-slate-400">—</strong></span>
+            <span>
+              Transaksi Terakhir: <strong className="opacity-50">—</strong>
+            </span>
           )}
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
           <span>
-            High: <strong className="text-sky-400 font-semibold">{formatYAxis(chartMetrics.high)}</strong>
+            High: <strong className="text-[#2563eb] dark:text-sky-400">{formatYAxis(chartMetrics.high)}</strong>
           </span>
           <span>
-            Low: <strong className={isDark ? 'text-slate-300' : 'text-slate-700'}>{formatYAxis(chartMetrics.low)}</strong>
+            Low: <strong>{formatYAxis(chartMetrics.low)}</strong>
           </span>
           <span>
-            Realized: <strong className="text-emerald-400 font-semibold">{formatRupiah(chartMetrics.totalRealized)}</strong>
+            Realized:{' '}
+            <strong className={isDark ? 'text-emerald-400' : 'text-[#047857]'}>
+              {formatRupiah(chartMetrics.totalRealized)}
+            </strong>
           </span>
           <span>
-            Floating: <strong className="text-sky-400 font-semibold">{formatRupiah(chartMetrics.totalFloating)}</strong>
+            Floating:{' '}
+            <strong
+              className={
+                chartMetrics.totalFloating >= 0
+                  ? isDark
+                    ? 'text-emerald-400'
+                    : 'text-[#047857]'
+                  : isDark
+                  ? 'text-rose-400'
+                  : 'text-[#be123c]'
+              }
+            >
+              {formatRupiah(chartMetrics.totalFloating)}
+            </strong>
           </span>
         </div>
       </div>
 
-      {/* Chart Canvas */}
-      <div className="h-64 sm:h-80 w-full">
+      {/* Symmetric Uncontained Chart Canvas */}
+      <div className="h-60 sm:h-72 w-full">
         {chartType === 'line' ? (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
               data={lineChartData}
-              margin={{ top: 20, right: 20, left: 0, bottom: 10 }}
+              margin={{ top: 14, right: 16, left: 4, bottom: 6 }}
             >
-              <defs>
-                <pattern id="equityDotGrid" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
-                  <circle
-                    cx="10"
-                    cy="10"
-                    r="0.8"
-                    fill={isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)'}
-                  />
-                </pattern>
-                <filter id="whiteLineGlow" x="-100%" y="-100%" width="300%" height="300%">
-                  <feDropShadow
-                    dx="0"
-                    dy="4"
-                    stdDeviation="5"
-                    floodColor={isDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(37, 99, 235, 0.3)'}
-                  />
-                </filter>
-              </defs>
-
-              <rect x="0" y="0" width="100%" height="100%" fill="url(#equityDotGrid)" style={{ pointerEvents: 'none' }} />
-
               <CartesianGrid
                 strokeDasharray="4 8"
                 stroke={isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}
@@ -395,12 +392,12 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
               {chartMetrics.peakDate && (
                 <ReferenceLine
                   x={chartMetrics.peakDate}
-                  stroke={isDark ? 'rgba(255,255,255,0.25)' : 'rgba(15,23,42,0.25)'}
+                  stroke={isDark ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.2)'}
                   strokeDasharray="3 3"
                 />
               )}
 
-              <ReferenceLine y={0} stroke={isDark ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.2)'} />
+              <ReferenceLine y={0} stroke={isDark ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.18)'} />
 
               <XAxis
                 dataKey="date"
@@ -408,15 +405,14 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
-                fontFamily="monospace"
               />
               <YAxis
+                width={68}
                 stroke={isDark ? '#64748b' : '#94a3b8'}
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={formatYAxis}
-                fontFamily="monospace"
               />
 
               <Tooltip content={<CustomLineTooltip />} />
@@ -424,9 +420,8 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
               <Line
                 type="monotone"
                 dataKey="cummulativePnl"
-                stroke={isDark ? '#ffffff' : '#2563eb'}
-                strokeWidth={3}
-                filter="url(#whiteLineGlow)"
+                stroke={isDark ? '#38bdf8' : '#2563eb'}
+                strokeWidth={2.5}
                 dot={(props: any) => {
                   const { cx, cy, payload } = props;
                   if (payload.isLast) {
@@ -435,8 +430,8 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
                         key={cx}
                         cx={cx}
                         cy={cy}
-                        r={5}
-                        fill="#38bdf8"
+                        r={4.5}
+                        fill="#2563eb"
                         stroke="#ffffff"
                         strokeWidth={2}
                       />
@@ -447,14 +442,14 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
                       key={cx}
                       cx={cx}
                       cy={cy}
-                      r={3.5}
-                      fill={isDark ? '#ffffff' : '#2563eb'}
+                      r={3}
+                      fill={isDark ? '#38bdf8' : '#2563eb'}
                       stroke={isDark ? '#0f172a' : '#ffffff'}
                       strokeWidth={1.5}
                     />
                   );
                 }}
-                activeDot={{ r: 6, fill: '#38bdf8', stroke: '#ffffff', strokeWidth: 2 }}
+                activeDot={{ r: 5.5, fill: '#2563eb', stroke: '#ffffff', strokeWidth: 2 }}
               />
             </ComposedChart>
           </ResponsiveContainer>
@@ -462,28 +457,15 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
               data={barChartData}
-              margin={{ top: 20, right: 20, left: 0, bottom: 10 }}
+              margin={{ top: 14, right: 16, left: 4, bottom: 6 }}
             >
-              <defs>
-                <pattern id="equityDotGridBar" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
-                  <circle
-                    cx="10"
-                    cy="10"
-                    r="0.8"
-                    fill={isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)'}
-                  />
-                </pattern>
-              </defs>
-
-              <rect x="0" y="0" width="100%" height="100%" fill="url(#equityDotGridBar)" style={{ pointerEvents: 'none' }} />
-
               <CartesianGrid
                 strokeDasharray="4 8"
                 stroke={isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}
                 vertical={false}
               />
 
-              <ReferenceLine y={0} stroke={isDark ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.2)'} />
+              <ReferenceLine y={0} stroke={isDark ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.18)'} />
 
               <XAxis
                 dataKey="asset"
@@ -491,15 +473,14 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
-                fontFamily="monospace"
               />
               <YAxis
+                width={68}
                 stroke={isDark ? '#64748b' : '#94a3b8'}
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={formatYAxis}
-                fontFamily="monospace"
               />
 
               <Tooltip content={<CustomBarTooltip />} />
@@ -508,7 +489,7 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
                 {barChartData.map((entry, index) => (
                   <Cell
                     key={`cell-${index}`}
-                    fill={entry.pnl >= 0 ? '#10b981' : '#ef4444'}
+                    fill={entry.pnl >= 0 ? '#059669' : '#e11d48'}
                   />
                 ))}
               </Bar>

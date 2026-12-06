@@ -384,8 +384,12 @@ export function parseSheetGridData(
 
     if (!isHeaderRow && !isBlankSeparator && (col1 || col2 || col4 || col5)) {
       const parsedAmount = parseCurrencyToNumber(col4);
-      // Valid transaction must have category or non-zero amount or note
-      if (col1 || parsedAmount !== 0 || col5) {
+      // Only treat as a valid transaction if it has an actual non-zero nominal (or explicit note + category)
+      const isTotalRow =
+        col0.toLowerCase().startsWith('total') ||
+        col1.toLowerCase().startsWith('total') ||
+        col1.toLowerCase().startsWith('subtotal');
+      if (!isTotalRow && (parsedAmount !== 0 || (Boolean(col1) && Boolean(col5)))) {
         transactions.push({
           id: `sheet-tx-${sheetName}-${rowIndex + 1}`,
           bulan: normalizeMonthTitleCase(col0 || sheetName),

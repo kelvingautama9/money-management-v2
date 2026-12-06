@@ -1,18 +1,14 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { TradeRecord, TradeType, TradeStatus } from '../../types';
+import { TradeRecord, TradeStatus } from '../../types';
 import { formatRupiah } from '../../lib/sheetsApi';
 import {
   Search,
   Download,
-  PlusCircle,
   Edit2,
   Trash2,
-  CheckCircle2,
-  Clock,
-  ChevronDown,
-  Filter
+  ChevronDown
 } from 'lucide-react';
 
 interface TradeLedgerTableProps {
@@ -30,11 +26,10 @@ interface TradeLedgerTableProps {
 export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
   trades = [],
   isDark = true,
-  sheetTitle = 'INVESTING',
+  sheetTitle = 'INVESTMENT',
   sheetConnected = false,
   selectedAssetFilter = null,
   onClearAssetFilter,
-  onOpenAddModal,
   onOpenEditModal,
   onOpenDeleteModal
 }) => {
@@ -44,15 +39,12 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
   // Filtered rows
   const filteredRows = useMemo(() => {
     return trades.filter((t) => {
-      // Asset filter from Heatmap / Summary click
       if (selectedAssetFilter && t.asset.toUpperCase() !== selectedAssetFilter.toUpperCase()) {
         return false;
       }
-      // Status filter
       if (statusFilter !== 'ALL' && t.status !== statusFilter) {
         return false;
       }
-      // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesAsset = t.asset.toLowerCase().includes(q);
@@ -147,55 +139,41 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
   }, [filteredRows]);
 
   return (
-    <div
-      className={`w-full rounded-2xl sm:rounded-3xl p-5 sm:p-7 border transition-all duration-300 shadow-xl overflow-hidden ${
-        isDark
-          ? 'bg-slate-900/80 border-white/10 text-white backdrop-blur-md'
-          : 'bg-white border-slate-200 text-slate-900 shadow-sm'
-      }`}
-    >
-      {/* Table Header Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <h2 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+    <div className="w-full pt-1 pb-4 space-y-4">
+      {/* Uncontained Table Header Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-3 border-b border-current/10">
+        <div className="flex items-baseline gap-2.5 flex-wrap">
+          <h2 className="text-sm sm:text-base font-extrabold tracking-tight">
             Rekap Transaksi Tab {sheetTitle}
           </h2>
-          <span className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
-            isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-50 border-sky-200 text-sky-700'
-          }`}>
-            {trades.length} baris transaksi
+          <span className="text-xs font-mono tabular-nums opacity-60">
+            · {trades.length} baris transaksi
           </span>
           {selectedAssetFilter && (
-            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-400/30 text-xs font-mono font-semibold">
-              <Filter className="w-3 h-3" />
-              <span>Filter: {selectedAssetFilter}</span>
-              {onClearAssetFilter && (
-                <button
-                  onClick={onClearAssetFilter}
-                  className="hover:text-white cursor-pointer ml-1 font-bold"
-                  title="Hapus filter aset"
-                >
-                  ×
-                </button>
-              )}
-            </div>
+            <button
+              onClick={onClearAssetFilter}
+              className="text-xs font-bold text-[#2563eb] dark:text-sky-400 hover:underline cursor-pointer"
+              title="Hapus filter aset"
+            >
+              Filter: {selectedAssetFilter} ×
+            </button>
           )}
         </div>
 
-        {/* Controls: Search, Status Dropdown, Download, Add */}
-        <div className="flex items-center gap-2.5 flex-wrap self-start lg:self-auto">
+        {/* Controls: Search, Status Dropdown, Download CSV */}
+        <div className="flex items-center gap-2 flex-wrap self-start lg:self-auto">
           {/* Search Input */}
-          <div className="relative min-w-[180px] sm:min-w-[220px]">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <div className="relative min-w-[180px] sm:min-w-[210px]">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari aset (NVDA, GOLD)..."
-              className={`w-full pl-9 pr-3 py-1.5 rounded-xl text-xs border font-medium outline-none transition ${
+              className={`w-full pl-8 pr-3 py-1.5 rounded-lg text-xs border font-medium outline-none transition ${
                 isDark
-                  ? 'bg-slate-950 border-white/10 text-white placeholder-slate-500 focus:border-sky-500'
-                  : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-blue-500'
+                  ? 'bg-[#131822] border-white/10 text-white placeholder-slate-500 focus:border-sky-500'
+                  : 'bg-white/70 border-black/15 text-slate-900 placeholder-slate-400 focus:border-blue-600'
               }`}
             />
           </div>
@@ -205,74 +183,64 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className={`border text-xs rounded-xl px-3 py-1.5 outline-none font-semibold cursor-pointer appearance-none pr-7 ${
+              className={`border text-xs rounded-lg px-3 py-1.5 outline-none font-semibold cursor-pointer appearance-none pr-7 ${
                 isDark
-                  ? 'bg-slate-950 border-white/10 text-slate-200'
-                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                  ? 'bg-[#131822] border-white/10 text-slate-200'
+                  : 'bg-white/70 border-black/15 text-slate-700'
               }`}
             >
               <option value="ALL">Semua Status</option>
               <option value="Floating">Floating Saja</option>
               <option value="Realized">Realized Saja</option>
             </select>
-            <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
           </div>
 
-          {/* Download CSV Icon Button */}
+          {/* Download CSV Button */}
           <button
             onClick={handleExportCSV}
-            className={`p-2 rounded-xl border transition cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
               isDark
-                ? 'bg-slate-950 border-white/10 text-slate-300 hover:text-white hover:bg-white/10'
-                : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#131822] border-white/10 text-slate-300 hover:text-white hover:bg-white/10'
+                : 'bg-white/70 border-black/15 text-slate-700 hover:text-slate-900 hover:bg-black/5'
             }`}
             title="Unduh seluruh rekap CSV"
           >
-            <Download className="w-4 h-4" />
-          </button>
-
-          {/* Add Trade Button */}
-          <button
-            onClick={onOpenAddModal}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition active:scale-95 shadow-md shadow-blue-600/20 cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Tambah Posisi</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>CSV</span>
           </button>
         </div>
       </div>
 
-      {/* Table Canvas */}
+      {/* Uncontained Table Canvas */}
       <div className="overflow-x-auto no-scrollbar">
-        <table className="w-full text-left text-xs whitespace-nowrap font-mono">
-          <thead className={`border-b uppercase tracking-wider text-[11px] ${
-            isDark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
-          }`}>
+        <table className="w-full text-left text-xs whitespace-nowrap font-mono tabular-nums">
+          <thead className="border-b border-current/10 uppercase tracking-wider text-[11px] opacity-60">
             <tr>
-              <th className="py-3 px-3 font-semibold">Type</th>
-              <th className="py-3 px-3 font-semibold">Asset</th>
-              <th className="py-3 px-3 font-semibold text-right">Nominal (IDR)</th>
-              <th className="py-3 px-3 font-semibold text-center">Kurs IDR-USD</th>
-              <th className="py-3 px-3 font-semibold text-right">Jumlah</th>
-              <th className="py-3 px-3 font-semibold">Entry Date</th>
-              <th className="py-3 px-3 font-semibold">Exit Date</th>
-              <th className="py-3 px-3 font-semibold text-right">Entry Price</th>
-              <th className="py-3 px-3 font-semibold text-right">Exit Price</th>
-              <th className="py-3 px-3 font-semibold text-right">PnL (%)</th>
-              <th className="py-3 px-3 font-semibold text-right">Spread 0.5%</th>
-              <th className="py-3 px-3 font-semibold text-right">Laba Bersih</th>
-              <th className="py-3 px-3 font-semibold text-center">Status</th>
-              <th className="py-3 px-3 font-semibold text-right">Nilai Aset</th>
-              <th className="py-3 px-3 font-semibold text-center">Aksi</th>
+              <th className="py-2.5 pr-3 font-bold">Type</th>
+              <th className="py-2.5 px-3 font-bold">Asset</th>
+              <th className="py-2.5 px-3 font-bold text-right">Nominal (IDR)</th>
+              <th className="py-2.5 px-3 font-bold text-center">Kurs IDR-USD</th>
+              <th className="py-2.5 px-3 font-bold text-right">Jumlah</th>
+              <th className="py-2.5 px-3 font-bold">Entry Date</th>
+              <th className="py-2.5 px-3 font-bold">Exit Date</th>
+              <th className="py-2.5 px-3 font-bold text-right">Entry Price</th>
+              <th className="py-2.5 px-3 font-bold text-right">Exit Price</th>
+              <th className="py-2.5 px-3 font-bold text-right">PnL (%)</th>
+              <th className="py-2.5 px-3 font-bold text-right">Spread 0.5%</th>
+              <th className="py-2.5 px-3 font-bold text-right">Laba Bersih</th>
+              <th className="py-2.5 px-3 font-bold text-center">Status</th>
+              <th className="py-2.5 px-3 font-bold text-right">Nilai Aset</th>
+              <th className="py-2.5 pl-3 font-bold text-center">Aksi</th>
             </tr>
           </thead>
-          <tbody className={`divide-y ${isDark ? 'divide-white/5' : 'divide-slate-100'}`}>
+          <tbody className="divide-y divide-current/10">
             {filteredRows.length === 0 ? (
               <tr>
-                <td colSpan={15} className="py-8 text-center text-slate-400 font-sans text-xs">
+                <td colSpan={15} className="py-8 text-center opacity-60 font-sans text-xs">
                   {sheetConnected
                     ? 'Tidak ada data transaksi yang sesuai filter atau pencarian.'
-                    : 'Google Sheets Terputus / Belum Terhubung (Default: 0 transaksi).'}
+                    : 'Google Sheets belum terhubung (0 transaksi).'}
                 </td>
               </tr>
             ) : (
@@ -283,17 +251,19 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
                 return (
                   <tr
                     key={t.id}
-                    className={`transition-colors ${
-                      isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50'
-                    }`}
+                    className="transition-colors hover:bg-current/[0.02]"
                   >
                     {/* Type */}
-                    <td className="py-3 px-3">
+                    <td className="py-3 pr-3">
                       <span
-                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${
+                        className={`text-[11px] font-extrabold ${
                           t.type === 'BUY'
-                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                            : 'bg-red-500/15 text-red-400 border-red-500/30'
+                            ? isDark
+                              ? 'text-emerald-400'
+                              : 'text-[#065f46]'
+                            : isDark
+                            ? 'text-rose-400'
+                            : 'text-[#9f1239]'
                         }`}
                       >
                         {t.type}
@@ -301,104 +271,118 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
                     </td>
 
                     {/* Asset */}
-                    <td className={`py-3 px-3 font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    <td className="py-3 px-3 font-extrabold text-xs sm:text-[13px] tracking-tight">
                       {t.asset}
                     </td>
 
                     {/* Nominal (IDR) */}
-                    <td className={`py-3 px-3 text-right ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                    <td className="py-3 px-3 text-right font-semibold">
                       {formatRupiah(t.nominalIdr)}
                     </td>
 
                     {/* Kurs */}
-                    <td className="py-3 px-3 text-center text-slate-400">
-                      {t.kurs > 1 ? t.kurs.toLocaleString() : '—'}
+                    <td className="py-3 px-3 text-center opacity-65">
+                      {t.kurs > 1 ? t.kurs.toLocaleString('id-ID') : '—'}
                     </td>
 
                     {/* Jumlah */}
-                    <td className={`py-3 px-3 text-right ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    <td className="py-3 px-3 text-right opacity-85">
                       {t.jumlah.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 6 })}
                     </td>
 
                     {/* Entry Date */}
-                    <td className={`py-3 px-3 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    <td className="py-3 px-3 opacity-80">
                       {t.entryDate || '—'}
                     </td>
 
                     {/* Exit Date */}
-                    <td className={`py-3 px-3 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    <td className="py-3 px-3 opacity-80">
                       {t.exitDate || '—'}
                     </td>
 
                     {/* Entry Price */}
-                    <td className={`py-3 px-3 text-right ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    <td className="py-3 px-3 text-right opacity-85">
                       {formatPrice(t, t.entryPrice)}
                     </td>
 
                     {/* Exit Price */}
-                    <td className={`py-3 px-3 text-right ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    <td className="py-3 px-3 text-right opacity-85">
                       {formatPrice(t, t.exitPrice)}
                     </td>
 
                     {/* PnL (%) */}
-                    <td className={`py-3 px-3 text-right font-bold ${isProfit ? 'text-emerald-400' : 'text-red-400'}`}>
+                    <td
+                      className={`py-3 px-3 text-right font-bold ${
+                        isProfit
+                          ? isDark
+                            ? 'text-emerald-400'
+                            : 'text-[#065f46]'
+                          : isDark
+                          ? 'text-rose-400'
+                          : 'text-[#9f1239]'
+                      }`}
+                    >
                       {t.pnlPercent >= 0 ? `+${t.pnlPercent}%` : `${t.pnlPercent}%`}
                     </td>
 
                     {/* Spread 0.5% */}
-                    <td className="py-3 px-3 text-right text-red-400">
+                    <td className={`py-3 px-3 text-right ${isDark ? 'text-rose-400' : 'text-[#9f1239]'}`}>
                       {formatRupiah(t.spreadCost)}
                     </td>
 
                     {/* Laba Bersih */}
-                    <td className={`py-3 px-3 text-right font-black ${isProfit ? 'text-emerald-400' : 'text-red-400'}`}>
+                    <td
+                      className={`py-3 px-3 text-right font-black ${
+                        isProfit
+                          ? isDark
+                            ? 'text-emerald-400'
+                            : 'text-[#065f46]'
+                          : isDark
+                          ? 'text-rose-400'
+                          : 'text-[#9f1239]'
+                      }`}
+                    >
                       {isProfit ? `+${formatRupiah(t.labaBersih)}` : formatRupiah(t.labaBersih)}
                     </td>
 
-                    {/* Status */}
+                    {/* Status (Clean Unboxed Typography) */}
                     <td className="py-3 px-3 text-center">
-                      {isRealized ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border border-blue-500/40 text-blue-400 bg-blue-500/10">
-                          <CheckCircle2 className="w-3 h-3 text-blue-400" />
-                          <span>Realized</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border border-sky-400/30 text-sky-400 bg-sky-500/15">
-                          <Clock className="w-3 h-3 text-sky-400" />
-                          <span>Floating</span>
-                        </span>
-                      )}
+                      <span
+                        className={`text-[11px] font-bold ${
+                          isRealized
+                            ? isDark
+                              ? 'text-blue-400'
+                              : 'text-[#1d4ed8]'
+                            : isDark
+                            ? 'text-sky-400'
+                            : 'text-[#0284c7]'
+                        }`}
+                      >
+                        {isRealized ? 'Realized' : 'Floating'}
+                      </span>
                     </td>
 
                     {/* Nilai Aset */}
-                    <td className={`py-3 px-3 text-right font-bold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                    <td className="py-3 px-3 text-right font-bold">
                       {t.nilaiAset > 0 ? formatRupiah(t.nilaiAset) : '—'}
                     </td>
 
                     {/* Actions */}
-                    <td className="py-3 px-3 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
+                    <td className="py-3 pl-3 text-center">
+                      <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => onOpenEditModal(t)}
-                          className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                            isDark
-                              ? 'border-white/10 hover:bg-white/10 text-slate-300 hover:text-white'
-                              : 'border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-900'
-                          }`}
+                          className="p-1.5 rounded-lg hover:bg-current/10 opacity-65 hover:opacity-100 transition cursor-pointer"
                           title="Edit baris di Google Sheet"
                         >
-                          <Edit2 className="w-3 h-3" />
+                          <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onOpenDeleteModal(t)}
-                          className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                            isDark
-                              ? 'border-white/10 hover:bg-red-500/20 text-red-400 hover:text-red-300'
-                              : 'border-slate-200 hover:bg-red-50 text-red-600 hover:text-red-700'
-                          }`}
+                          className="p-1.5 rounded-lg hover:bg-rose-500/15 opacity-65 hover:opacity-100 hover:text-rose-500 transition cursor-pointer"
                           title="Hapus baris dari Google Sheet"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </td>
@@ -408,40 +392,42 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
             )}
           </tbody>
           {filteredRows.length > 0 && (
-            <tfoot
-              className={`border-t-2 font-mono text-xs font-bold ${
-                isDark ? 'border-white/15 bg-slate-950/60 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'
-              }`}
-            >
+            <tfoot className="border-t border-current/20 font-mono tabular-nums text-xs font-bold">
               <tr>
-                <td colSpan={2} className="py-3.5 px-3 uppercase tracking-wider">
+                <td colSpan={2} className="pt-3.5 pb-1 pr-3 uppercase tracking-wider text-[11px] opacity-75">
                   Total Rekap ({filteredRows.length} Posisi)
                 </td>
-                <td className="py-3.5 px-3 text-right">
+                <td className="pt-3.5 pb-1 px-3 text-right">
                   {formatRupiah(tableTotals.nominalIdr)}
                 </td>
-                <td colSpan={7} className="py-3.5 px-3 text-right text-[11px] font-normal text-slate-400">
+                <td colSpan={7} className="pt-3.5 pb-1 px-3 text-right text-[11px] font-normal opacity-65">
                   Modal Aktif (Floating): {formatRupiah(tableTotals.modalFloating)}
                 </td>
-                <td className="py-3.5 px-3 text-right text-red-400">
+                <td className={`pt-3.5 pb-1 px-3 text-right ${isDark ? 'text-rose-400' : 'text-[#9f1239]'}`}>
                   {formatRupiah(tableTotals.spreadCost)}
                 </td>
                 <td
-                  className={`py-3.5 px-3 text-right font-black ${
-                    tableTotals.labaBersih >= 0 ? 'text-emerald-400' : 'text-red-400'
+                  className={`pt-3.5 pb-1 px-3 text-right font-black ${
+                    tableTotals.labaBersih >= 0
+                      ? isDark
+                        ? 'text-emerald-400'
+                        : 'text-[#065f46]'
+                      : isDark
+                      ? 'text-rose-400'
+                      : 'text-[#9f1239]'
                   }`}
                 >
                   {tableTotals.labaBersih >= 0
                     ? `+${formatRupiah(tableTotals.labaBersih)}`
                     : formatRupiah(tableTotals.labaBersih)}
                 </td>
-                <td className="py-3.5 px-3 text-center text-[10px] text-sky-400">
-                  REKONSILIASI SHEET
+                <td className="pt-3.5 pb-1 px-3 text-center text-[10px] opacity-65">
+                  TOTAL
                 </td>
-                <td className="py-3.5 px-3 text-right text-sky-400 font-black">
+                <td className="pt-3.5 pb-1 px-3 text-right font-black text-[#2563eb] dark:text-sky-400">
                   {formatRupiah(tableTotals.nilaiAsetFloating)}
                 </td>
-                <td className="py-3.5 px-3" />
+                <td className="pt-3.5 pb-1 pl-3" />
               </tr>
             </tfoot>
           )}

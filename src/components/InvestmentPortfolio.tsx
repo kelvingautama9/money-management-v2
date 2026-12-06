@@ -339,24 +339,24 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
           </div>
         </div>
 
-        {/* Total Valuasi Portofolio Hero Banner */}
-        <div className="my-5 p-4 sm:p-5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10">
-          <div className="space-y-1">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+        {/* Total Valuasi Portofolio (Containerless Hero Section) */}
+        <div className="py-5 mb-5 border-b border-slate-200 dark:border-white/10">
+          <div className="space-y-1.5">
+            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
               Valuasi • {currentSheetName}
             </span>
-            <div className="pt-0.5">
-              <span className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white font-mono tracking-tight block">
+            <div>
+              <span className="text-3xl sm:text-[42px] leading-tight font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums block">
                 {formatRupiah(totalCurrentInvestment)}
               </span>
               {totalDCA > 0 && (
-                <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400 block mt-1">
+                <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums block mt-1">
                   +{formatRupiah(totalDCA)} DCA
                 </span>
               )}
               {pureProfit !== 0 && (
                 <span
-                  className={`inline-block mt-1 text-xs font-semibold ${
+                  className={`inline-block mt-1 text-xs font-semibold tabular-nums ${
                     pureProfit >= 0
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : 'text-rose-600 dark:text-rose-400'
@@ -366,17 +366,17 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                 </span>
               )}
             </div>
-            <div className="pt-1 text-xs text-slate-500 dark:text-slate-400 font-medium">
+            <div className="pt-0.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
               <span>{activeAssets.length} Broker Aktif</span>
             </div>
           </div>
         </div>
 
         {/* Compact Broker & Asset Cards (Optimized 2-column mobile grid) */}
-        <div className="space-y-2 mb-6">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-slate-900 dark:text-slate-300">Daftar Broker & Aset Investasi ({currentSheetName})</span>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Alokasi Total: 100%</span>
+        <div className="space-y-2.5 mb-6">
+          <div className="flex items-center justify-between">
+            <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200">Aset Investasi</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Alokasi Total: 100%</span>
           </div>
 
           {activeAssets.length > 0 ? (
@@ -455,41 +455,45 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
           )}
         </div>
 
-        {/* Combined Analytics: Tren Net Worth & Alokasi Portofolio in 1 Single View */}
-        <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Left: Tren Net Worth (7 cols on lg) */}
-          <div className="lg:col-span-7 p-4 sm:p-5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.02] border border-slate-200 dark:border-white/10 flex flex-col justify-between">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        {/* Combined Analytics: Tren Pertumbuhan Portofolio & Alokasi Aset (Containerless, Symmetrical & Spacious) */}
+        <div className="mt-6 pt-6 border-t border-slate-200 dark:border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Left: Tren Pertumbuhan Portofolio (7 cols on lg, Containerless & Centered) */}
+          <div className="lg:col-span-7 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-3 mb-4 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
               <div>
-                <div className="flex items-center gap-1.5">
-                  <LineChart className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-200">
-                    Tren Pertumbuhan Portofolio (2026)
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Pertumbuhan nilai valuasi bersih historis MoM
+                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200 block">
+                  Tren Pertumbuhan Portofolio (2026)
+                </span>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Pertumbuhan (MoM)
                 </p>
               </div>
-              <div className="flex items-center gap-1 text-[11px] text-slate-700 dark:text-slate-300 bg-slate-200/80 dark:bg-white/10 px-2.5 py-0.5 rounded-lg border border-slate-300 dark:border-white/10 shrink-0">
-                <span>Realized YTD: <strong>{formatRupiah(displayProfit2026)}</strong></span>
+              <div className="text-right shrink-0">
+                <span className="text-[9px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500 block">
+                  Realized YTD
+                </span>
+                <span className="text-xs font-mono font-extrabold text-slate-900 dark:text-white tabular-nums">
+                  {formatRupiah(displayProfit2026)}
+                </span>
               </div>
             </div>
 
-            <div className="h-60 sm:h-64 w-full">
+            <div className="h-60 sm:h-64 w-full flex items-center justify-center">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="netWorthGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#475569" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#475569" stopOpacity={0.0} />
+                      <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#38bdf8" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="bulan" stroke="#94a3b8" fontSize={11} tickLine={false} />
+                  <XAxis dataKey="bulan" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={{ stroke: '#cbd5e1', strokeOpacity: 0.4 }} />
                   <YAxis
+                    width={42}
                     stroke="#94a3b8"
                     fontSize={11}
                     tickLine={false}
+                    axisLine={{ stroke: '#cbd5e1', strokeOpacity: 0.4 }}
                     tickFormatter={(v) => `${(v / 1000000).toFixed(0)}M`}
                     domain={['dataMin - 1000000', 'dataMax + 1000000']}
                   />
@@ -519,7 +523,7 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   <Area
                     type="monotone"
                     dataKey="netWorth"
-                    stroke="#38bdf8"
+                    stroke="#0284c7"
                     strokeWidth={2.5}
                     fillOpacity={1}
                     fill="url(#netWorthGrad)"
@@ -529,15 +533,15 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
             </div>
           </div>
 
-          {/* Right: Alokasi Portofolio (5 cols on lg) */}
-          <div className="lg:col-span-5 p-4 sm:p-5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.02] border border-slate-200 dark:border-white/10 flex flex-col justify-between">
-            <div className="flex items-start justify-between gap-3 mb-3 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
+          {/* Right: Alokasi Portofolio (5 cols on lg, Containerless) */}
+          <div className="lg:col-span-5 flex flex-col justify-between pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-200 dark:border-white/10">
+            <div className="flex items-start justify-between gap-3 mb-4 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
               <div>
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-200 block">
+                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200 block">
                   Alokasi Aset
                 </span>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Porsi instrumen & broker aktif
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Alokasi Aset Investasi
                 </p>
               </div>
               <div className="text-right shrink-0">
@@ -564,7 +568,7 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                       dataKey="value"
                     >
                       {pieData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} stroke="rgba(0,0,0,0.4)" strokeWidth={2} />
+                        <Cell key={`cell-${index}`} fill={entry.color} stroke="rgba(0,0,0,0.2)" strokeWidth={1.5} />
                       ))}
                     </Pie>
                   </PieChart>
@@ -584,16 +588,16 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   return (
                     <div key={asset.nama} className="flex items-center justify-between text-xs gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-2.5 h-2.5 rounded-md shrink-0" style={{ backgroundColor: asset.warna }} />
-                        <span className="text-slate-700 dark:text-slate-300 font-medium truncate text-[11px]" title={asset.nama}>
+                        <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: asset.warna }} />
+                        <span className="text-slate-700 dark:text-slate-300 font-medium truncate text-xs" title={asset.nama}>
                           {asset.nama}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-mono text-[11px] font-semibold text-slate-900 dark:text-slate-200">
+                      <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-200">
                           {formatRupiah(asset.nilaiAkhirBulan)}
                         </span>
-                        <span className="text-[10px] font-bold text-sky-400 bg-sky-500/10 px-1 py-0.2 rounded border border-sky-500/20">
+                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 w-11 text-right">
                           {allocPct}%
                         </span>
                       </div>

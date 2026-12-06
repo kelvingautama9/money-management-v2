@@ -89,7 +89,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   const [filterType, setFilterType] = useState<string>('all');
   const [filterKategori, setFilterKategori] = useState<string>('all');
   const [filterAkun] = useState<string>('all');
-  const [sortOrder] = useState<'sheet' | 'newest'>('sheet');
+  const [sortOrder] = useState<'sheet' | 'newest'>('newest');
 
   // Edit & Delete Modals
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -128,7 +128,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
   // Filtered transactions for the ledger view
   const filteredTransactions = useMemo(() => {
-    const list = transactions.filter((tx) => {
+    const indexed = transactions.map((tx, idx) => ({
+      tx,
+      rowPos: typeof tx.rowIndex === 'number' && tx.rowIndex > 0 ? tx.rowIndex : idx + 1
+    }));
+
+    const list = indexed.filter(({ tx }) => {
       const matchSearch =
         (tx.catatan || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (tx.kategori || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -141,17 +146,9 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
       return matchSearch && matchType && matchKat && matchAkun;
     });
 
-    return list.sort((a, b) => {
-      if (sortOrder === 'sheet') {
-        const rowA = a.rowIndex ?? 999999;
-        const rowB = b.rowIndex ?? 999999;
-        return rowA - rowB;
-      } else {
-        const rowA = a.rowIndex ?? 0;
-        const rowB = b.rowIndex ?? 0;
-        return rowB - rowA;
-      }
-    });
+    return list
+      .sort((a, b) => (sortOrder === 'sheet' ? a.rowPos - b.rowPos : b.rowPos - a.rowPos))
+      .map((item) => item.tx);
   }, [transactions, searchQuery, filterType, filterKategori, filterAkun, sortOrder]);
 
   const quickAmounts = [10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2000000];
