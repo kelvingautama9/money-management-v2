@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { ConfirmationModal } from './ConfirmationModal';
 import { GlassSettings, BudgetCategory, SpendingBreakdownItem } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
-import { getAccountStyle, getCategoryStyle } from '../lib/sheetStyles';
 import { triggerHaptic } from '../lib/haptics';
 import {
   AlertCircle,
@@ -481,41 +480,29 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full table-fixed text-left border-collapse text-xs">
               <thead>
                 <tr className={`border-b border-current/15 text-[11px] uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  <th className="py-2.5 pr-3 font-bold">Jenis Spending</th>
-                  <th className="py-2.5 px-3 font-bold text-right">Total Spend</th>
-                  <th className="py-2.5 px-3 font-bold text-right">Persentase Kas</th>
-                  <th className="py-2.5 pl-3 font-bold text-right">Sumber Wallet</th>
+                  <th className="w-[34%] py-2.5 pr-3 font-bold">Jenis Spending</th>
+                  <th className="w-[28%] py-2.5 px-3 font-bold">Sumber Wallet</th>
+                  <th className="w-[23%] py-2.5 px-3 font-bold text-right">Total Spend</th>
+                  <th className="w-[15%] py-2.5 pl-3 font-bold text-right">Rasio Kas</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-current/10">
                 {spendingBreakdown.map((item) => (
                   <tr key={item.jenis} className="transition-colors hover:bg-current/[0.02]">
-                    <td className="py-2.5 pr-3">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold ${getCategoryStyle(
-                          item.jenis
-                        )}`}
-                      >
-                        {item.jenis}
-                      </span>
+                    <td className={`py-2.5 pr-3 font-bold truncate ${isLight ? 'text-slate-900' : 'text-white'}`} title={item.jenis}>
+                      {item.jenis}
                     </td>
-                    <td className={`py-2.5 px-3 text-right font-mono font-extrabold tabular-nums ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                    <td className={`py-2.5 px-3 font-semibold truncate ${isLight ? 'text-slate-600' : 'text-slate-300'}`} title={item.sumberWallet}>
+                      {item.sumberWallet || '-'}
+                    </td>
+                    <td className={`py-2.5 px-3 text-right font-mono font-extrabold tabular-nums whitespace-nowrap ${isLight ? 'text-slate-900' : 'text-white'}`}>
                       {formatRupiah(item.totalSpend)}
                     </td>
-                    <td className={`py-2.5 px-3 text-right font-mono font-bold tabular-nums ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                    <td className={`py-2.5 pl-3 text-right font-mono font-bold tabular-nums whitespace-nowrap ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
                       {item.persentaseKas}%
-                    </td>
-                    <td className="py-2.5 pl-3 text-right">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold ${getAccountStyle(
-                          item.sumberWallet
-                        )}`}
-                      >
-                        {item.sumberWallet || '-'}
-                      </span>
                     </td>
                   </tr>
                 ))}

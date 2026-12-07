@@ -11,7 +11,6 @@ import {
   SpendingBreakdownItem
 } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
-import { getAccountStyle, getCategoryStyle } from '../lib/sheetStyles';
 import { triggerHaptic } from '../lib/haptics';
 import { UnifiedMonthlyReportModal } from './UnifiedMonthlyReportModal';
 import { RingkasanLineChart } from './RingkasanLineChart';
@@ -666,52 +665,55 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                 })}
               </div>
             )}
-
-            {/* Rincian Jenis Spending & Sumber Wallet (L7:O12) */}
-            {spendingBreakdown.length > 0 && (
-              <div className="pt-3 mt-2 border-t border-current/10 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-70">
-                    Jenis Spending & Sumber Wallet
-                  </span>
-                  <span className="text-[10px] font-mono opacity-60">Rasio Kas</span>
-                </div>
-                <div className="divide-y divide-current/10">
-                  {spendingBreakdown.map((item) => (
-                    <div
-                      key={item.jenis}
-                      className="py-2 flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${getCategoryStyle(
-                            item.jenis
-                          )}`}
-                        >
-                          {item.jenis}
-                        </span>
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold truncate ${getAccountStyle(
-                            item.sumberWallet
-                          )}`}
-                        >
-                          {item.sumberWallet || '-'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2.5 shrink-0 font-mono tabular-nums">
-                        <span className="font-bold text-[11px]">
-                          {displayMoney(item.totalSpend)}
-                        </span>
-                        <span className="text-[11px] font-extrabold opacity-75 w-12 text-right">
-                          {item.persentaseKas}%
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
+
+          {/* Separate Card: Rincian Jenis Spending & Sumber Wallet (L7:O12) */}
+          {spendingBreakdown.length > 0 && (
+            <div className={`p-4 rounded-2xl border space-y-3 ${cardSurface}`}>
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-current/10">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CreditCard className="w-4 h-4 text-[#2563eb] shrink-0" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider truncate">
+                    Jenis Spending & Sumber Wallet
+                  </h3>
+                </div>
+                <span className="text-[11px] font-bold opacity-60 shrink-0">
+                  {spendingBreakdown.length} Kategori
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full table-fixed border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-current/10 text-[10px] font-extrabold uppercase tracking-wider opacity-60">
+                      <th className="w-[34%] py-2 pr-2 text-left">Jenis Spending</th>
+                      <th className="w-[28%] py-2 px-2 text-left">Sumber Wallet</th>
+                      <th className="w-[23%] py-2 px-2 text-right">Total Spend</th>
+                      <th className="w-[15%] py-2 pl-2 text-right">Rasio Kas</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-current/10">
+                    {spendingBreakdown.map((item) => (
+                      <tr key={item.jenis} className="transition-colors hover:bg-current/[0.02]">
+                        <td className="py-2.5 pr-2 font-bold truncate" title={item.jenis}>
+                          {item.jenis}
+                        </td>
+                        <td className="py-2.5 px-2 font-semibold opacity-80 truncate" title={item.sumberWallet}>
+                          {item.sumberWallet || '-'}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono font-extrabold tabular-nums whitespace-nowrap">
+                          {displayMoney(item.totalSpend)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono font-bold tabular-nums opacity-80 whitespace-nowrap">
+                          {item.persentaseKas}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* RIGHT COLUMN (5 COLS): SALDO REKENING WITH REAL BANK PNG LOGOS & ACCORDIONS */}
