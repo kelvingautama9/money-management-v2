@@ -91,6 +91,7 @@ export function calculateMonthlyDCA(transactions: Transaction[] = [], monthName 
         acc.includes('binance') ||
         acc.includes('crypto') ||
         kat.includes('investasi') ||
+        kat.includes('investment') ||
         cat.includes('investasi') ||
         cat.includes('pluang') ||
         cat.includes('bibit') ||
@@ -130,16 +131,20 @@ export const DEFAULT_GLASS_SETTINGS: GlassSettings = {
 };
 
 export const AVAILABLE_CATEGORIES = [
-  'Salary',
-  'Saldo Awal',
   'Uang Bulanan',
-  'Listrik',
   'Transport',
-  'Entertainment',
-  'Dating',
+  'Listrik',
+  'Investment',
+  'Salary',
   'Jajan',
+  'Entertainment',
+  'Saldo Awal',
   'Transfer Internal',
-  'Lain-lain'
+  'Dana Darurat',
+  'Social',
+  'Personal Care',
+  'Cicilan/Paylatter',
+  'Family'
 ];
 
 export const AVAILABLE_ACCOUNTS = [

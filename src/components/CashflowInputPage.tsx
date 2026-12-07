@@ -161,12 +161,23 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
     setWizardError(null);
   };
 
+  const categoryFilterOptions = useMemo(() => {
+    const set = new Set<string>(AVAILABLE_CATEGORIES);
+    transactions.forEach((tx) => {
+      const k = (tx.kategori || '').trim();
+      if (k) set.add(k);
+    });
+    return Array.from(set);
+  }, [transactions]);
+
   const handleSelectCategory = (kat: string) => {
     triggerHaptic('selection');
     setSelectedCategory(kat);
     if (kat === 'Listrik') setSelectedAccount('Allo Bank');
     else if (kat === 'Transport') setSelectedAccount('Jago-Transport');
     else if (kat === 'Entertainment') setSelectedAccount('Jago-Entertainment');
+    else if (kat === 'Investment') setSelectedAccount('Investasi');
+    else if (kat === 'Dana Darurat') setSelectedAccount('Blu BCA - Savings');
     else if (kat === 'Dating') setSelectedAccount('Blu BCA - Date');
     else if (kat === 'Salary') {
       setSelectedAccount('Bank BCA');
@@ -565,7 +576,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
               className="w-full px-3 py-2 rounded-xl text-xs"
             >
               <option value="all">Semua Kategori</option>
-              {AVAILABLE_CATEGORIES.map((k) => (
+              {categoryFilterOptions.map((k) => (
                 <option key={k} value={k}>
                   {k}
                 </option>
@@ -1116,7 +1127,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                     onChange={(val) => setEditingTx({ ...editingTx, kategori: val })}
                     className="w-full px-3 py-2 rounded-xl text-xs"
                   >
-                    {AVAILABLE_CATEGORIES.map((c) => (
+                    {Array.from(
+                      new Set([
+                        ...AVAILABLE_CATEGORIES,
+                        ...(editingTx.kategori ? [editingTx.kategori] : [])
+                      ])
+                    ).map((c) => (
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </FrostedGlassSelect>

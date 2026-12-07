@@ -1718,7 +1718,8 @@ export async function syncAssetToSheet(
 
       const isMatch =
         colAcc === targetOld ||
-        (colKat.includes('investasi') && (colAcc === targetOld || colNote.includes(targetOld)));
+        ((colKat.includes('investasi') || colKat.includes('investment')) &&
+          (colAcc === targetOld || colNote.includes(targetOld)));
 
       if (isMatch) {
         const rowNumber = i + 1;
@@ -1738,7 +1739,7 @@ export async function syncAssetToSheet(
   // 2. If not found in rows, append as a new investment row so Google Sheet holds this asset
   const newTx: Omit<Transaction, 'id'> = {
     bulan: sheetName,
-    kategori: 'Investasi',
+    kategori: 'Investment',
     akun: safeName,
     tipe: 'Saldo Bulan Lalu',
     jumlah: safeAmount,
@@ -1771,7 +1772,10 @@ export async function deleteAssetFromSheet(
     const colKat = (row[1] || '').toString().trim().toLowerCase();
     const colAcc = (row[2] || '').toString().trim().toLowerCase();
     const colNote = (row[5] || '').toString().trim().toLowerCase();
-    if (colAcc === target && (colKat.includes('investasi') || colNote.includes('aset investasi'))) {
+    if (
+      colAcc === target &&
+      (colKat.includes('investasi') || colKat.includes('investment') || colNote.includes('aset investasi'))
+    ) {
       await clearRowInSheet(spreadsheetId, sheetName, i + 1, accessToken);
       return true;
     }

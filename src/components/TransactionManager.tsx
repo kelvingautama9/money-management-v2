@@ -309,7 +309,12 @@ export const TransactionManager: React.FC<TransactionManagerProps> = ({
           className="px-3 py-2 rounded-xl text-xs"
         >
           <option value="all">Semua Kategori</option>
-          {AVAILABLE_CATEGORIES.map((k) => (
+          {Array.from(
+            new Set([
+              ...AVAILABLE_CATEGORIES,
+              ...transactions.map((t) => (t.kategori || '').trim()).filter(Boolean)
+            ])
+          ).map((k) => (
             <option key={k} value={k}>{k}</option>
           ))}
         </FrostedGlassSelect>
@@ -598,7 +603,12 @@ export const TransactionManager: React.FC<TransactionManagerProps> = ({
                     onChange={(val) => setFormKategori(val)}
                     className="w-full px-3 py-2 rounded-xl text-xs"
                   >
-                    {AVAILABLE_CATEGORIES.map((k) => (
+                    {Array.from(
+                      new Set([
+                        ...AVAILABLE_CATEGORIES,
+                        ...(formKategori ? [formKategori] : [])
+                      ])
+                    ).map((k) => (
                       <option key={k} value={k}>{k}</option>
                     ))}
                   </FrostedGlassSelect>

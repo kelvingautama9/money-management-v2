@@ -48,61 +48,98 @@ export interface SheetChipStyle {
   rawText: string;
 }
 
-// 1. KATEGORI (Column B)
+// 1. KATEGORI (Column B - Synced 100% with Google Sheet dropdown & chip colors)
 export const CATEGORY_STYLES: Record<string, SheetChipStyle> = {
-  'Salary': {
-    bg: 'bg-[#0f172a] text-[#f8fafc] border border-[#1e293b]',
-    text: '#f8fafc',
-    rawBg: '#0f172a',
-    rawText: '#f8fafc'
-  },
-  'Saldo Awal': {
-    bg: 'bg-[#334155] text-[#f8fafc] border border-[#475569]',
-    text: '#f8fafc',
-    rawBg: '#334155',
-    rawText: '#f8fafc'
-  },
   'Uang Bulanan': {
-    bg: 'bg-[#1e293b] text-[#f1f5f9] border border-[#334155]',
-    text: '#f1f5f9',
-    rawBg: '#1e293b',
-    rawText: '#f1f5f9'
-  },
-  'Listrik': {
-    bg: 'bg-[#1e3a8a] text-[#ffffff] border border-[#172554]',
-    text: '#ffffff',
-    rawBg: '#1e3a8a',
-    rawText: '#ffffff'
+    bg: 'bg-[#bae6fd] text-[#0c4a6e] border border-[#7dd3fc]',
+    text: '#0c4a6e',
+    rawBg: '#bae6fd',
+    rawText: '#0c4a6e'
   },
   'Transport': {
-    bg: 'bg-[#0f172a] text-[#e2e8f0] border border-[#1e293b]',
-    text: '#e2e8f0',
-    rawBg: '#0f172a',
-    rawText: '#e2e8f0'
+    bg: 'bg-[#c7d2fe] text-[#1e1b4b] border border-[#a5b4fc]',
+    text: '#1e1b4b',
+    rawBg: '#c7d2fe',
+    rawText: '#1e1b4b'
   },
-  'Entertainment': {
-    bg: 'bg-[#475569] text-[#ffffff] border border-[#64748b]',
+  'Listrik': {
+    bg: 'bg-[#fde68a] text-[#78350f] border border-[#fcd34d]',
+    text: '#78350f',
+    rawBg: '#fde68a',
+    rawText: '#78350f'
+  },
+  'Investment': {
+    bg: 'bg-[#93c5fd] text-[#1e3a8a] border border-[#60a5fa]',
+    text: '#1e3a8a',
+    rawBg: '#93c5fd',
+    rawText: '#1e3a8a'
+  },
+  'Salary': {
+    bg: 'bg-[#6ee7b7] text-[#064e3b] border border-[#34d399]',
+    text: '#064e3b',
+    rawBg: '#6ee7b7',
+    rawText: '#064e3b'
+  },
+  'Jajan': {
+    bg: 'bg-[#475551] text-[#ffffff] border border-[#37423f]',
     text: '#ffffff',
-    rawBg: '#475569',
+    rawBg: '#475551',
     rawText: '#ffffff'
   },
+  'Entertainment': {
+    bg: 'bg-[#526d7a] text-[#ffffff] border border-[#425964]',
+    text: '#ffffff',
+    rawBg: '#526d7a',
+    rawText: '#ffffff'
+  },
+  'Saldo Awal': {
+    bg: 'bg-[#e5e7eb] text-[#1f2937] border border-[#d1d5db]',
+    text: '#1f2937',
+    rawBg: '#e5e7eb',
+    rawText: '#1f2937'
+  },
+  'Transfer Internal': {
+    bg: 'bg-[#e5e7eb] text-[#1f2937] border border-[#d1d5db]',
+    text: '#1f2937',
+    rawBg: '#e5e7eb',
+    rawText: '#1f2937'
+  },
+  'Dana Darurat': {
+    bg: 'bg-[#d8b4fe] text-[#4c1d95] border border-[#c084fc]',
+    text: '#4c1d95',
+    rawBg: '#d8b4fe',
+    rawText: '#4c1d95'
+  },
+  'Social': {
+    bg: 'bg-[#f472b6] text-[#1f2937] border border-[#ec4899]',
+    text: '#1f2937',
+    rawBg: '#f472b6',
+    rawText: '#1f2937'
+  },
+  'Personal Care': {
+    bg: 'bg-[#fecaca] text-[#7f1d1d] border border-[#fca5a5]',
+    text: '#7f1d1d',
+    rawBg: '#fecaca',
+    rawText: '#7f1d1d'
+  },
+  'Cicilan/Paylatter': {
+    bg: 'bg-[#a60c0c] text-[#ffffff] border border-[#7f1d1d]',
+    text: '#ffffff',
+    rawBg: '#a60c0c',
+    rawText: '#ffffff'
+  },
+  'Family': {
+    bg: 'bg-[#bae6fd] text-[#0c4a6e] border border-[#7dd3fc]',
+    text: '#0c4a6e',
+    rawBg: '#bae6fd',
+    rawText: '#0c4a6e'
+  },
+  // Legacy fallbacks for historical rows
   'Dating': {
     bg: 'bg-[#334155] text-[#ffffff] border border-[#475569]',
     text: '#ffffff',
     rawBg: '#334155',
     rawText: '#ffffff'
-  },
-  'Jajan': {
-    bg: 'bg-[#1e293b] text-[#f8fafc] border border-[#334155]',
-    text: '#f8fafc',
-    rawBg: '#1e293b',
-    rawText: '#f8fafc'
-  },
-  'Transfer Internal': {
-    bg: 'bg-[#e2e8f0] text-[#0f172a] border border-[#cbd5e1]',
-    text: '#0f172a',
-    rawBg: '#e2e8f0',
-    rawText: '#0f172a'
   },
   'Lain-lain': {
     bg: 'bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1]',
@@ -248,15 +285,18 @@ export function getAmountCellStyle(tipe?: string): { className: string; inlineSt
 }
 
 export function getCategoryStyle(kat?: string): SheetChipStyle {
-  if (!kat) return CATEGORY_STYLES['Lain-lain'];
-  return (
-    CATEGORY_STYLES[kat] || {
-      bg: 'bg-slate-700 text-slate-200 border border-slate-600',
-      text: '#e2e8f0',
-      rawBg: '#334155',
-      rawText: '#f8fafc'
-    }
-  );
+  const clean = (kat || '').trim();
+  if (!clean) return CATEGORY_STYLES['Lain-lain'];
+  if (CATEGORY_STYLES[clean]) return CATEGORY_STYLES[clean];
+  const lower = clean.toLowerCase();
+  const matchedKey = Object.keys(CATEGORY_STYLES).find((k) => k.toLowerCase() === lower);
+  if (matchedKey) return CATEGORY_STYLES[matchedKey];
+  return {
+    bg: 'bg-slate-700 text-slate-200 border border-slate-600',
+    text: '#e2e8f0',
+    rawBg: '#334155',
+    rawText: '#f8fafc'
+  };
 }
 
 export function getAccountStyle(acc?: string): SheetChipStyle {
