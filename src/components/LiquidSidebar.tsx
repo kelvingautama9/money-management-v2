@@ -19,6 +19,7 @@ import {
   CandlestickChart,
   AlertTriangle
 } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LiquidSidebarProps {
   activePage: ActivePage;
@@ -345,6 +346,14 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
               <span className="truncate">Link Sheet</span>
             </button>
           </div>
+
+          <PWAInstallButton
+            variant="sidebar"
+            isDark={isDark}
+            onAfterClick={() => {
+              if (inMobileDrawer) onCloseMobile();
+            }}
+          />
 
           {/* Data Hygiene / Reconciliation Alert Box */}
           {unmappedCount > 0 && (

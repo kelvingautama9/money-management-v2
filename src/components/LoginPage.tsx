@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { GlassSettings, ThemeMode } from '../types';
 import { extractSpreadsheetId, savePersistedSheetLink } from '../lib/sheetsApi';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginPageProps {
   onLoginWithGoogle: () => Promise<void>;
@@ -124,7 +125,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   return (
     <div className={`min-h-screen w-full relative flex items-center justify-center p-4 sm:p-6 transition-colors duration-150 ${bgClass}`}>
-      {/* Top 3-Theme Switcher */}
+      {/* Top PWA Install & 3-Theme Switcher */}
+      <div className="absolute top-4 left-4 z-30">
+        <PWAInstallButton variant="login" isDark={isDark} />
+      </div>
       <div
         className={`absolute top-4 right-4 z-30 flex items-center gap-1 p-1 rounded-xl border shadow-2xs ${cardClass}`}
       >
