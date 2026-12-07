@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ConfirmationModal } from './ConfirmationModal';
-import { GlassSettings, BudgetCategory } from '../types';
+import { GlassSettings, BudgetCategory, SpendingBreakdownItem } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
+import { getAccountStyle, getCategoryStyle } from '../lib/sheetStyles';
 import { triggerHaptic } from '../lib/haptics';
 import {
   AlertCircle,
@@ -12,6 +13,7 @@ import {
 
 interface BudgetingTrackerProps {
   budgets: BudgetCategory[];
+  spendingBreakdown?: SpendingBreakdownItem[];
   settings: GlassSettings;
   currentSheetName?: string;
   onEditBudget?: (id: string, updated: Partial<BudgetCategory>) => Promise<void> | void;
@@ -23,6 +25,7 @@ interface BudgetingTrackerProps {
 
 export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
   budgets,
+  spendingBreakdown = [],
   settings,
   currentSheetName = 'SEPTEMBER',
   onEditBudget,
@@ -465,6 +468,60 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
           >
             + Tambah Pos Pertama
           </button>
+        </div>
+      )}
+
+      {/* 4. JENIS SPENDING & SUMBER WALLET (100% Identik dengan Tabel L7:O12 di Google Sheet) */}
+      {spendingBreakdown.length > 0 && (
+        <div className="pt-2 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+              Jenis Spending & Sumber Wallet
+            </h2>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className={`border-b border-current/15 text-[11px] uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                  <th className="py-2.5 pr-3 font-bold">Jenis Spending</th>
+                  <th className="py-2.5 px-3 font-bold text-right">Total Spend</th>
+                  <th className="py-2.5 px-3 font-bold text-right">Persentase Kas</th>
+                  <th className="py-2.5 pl-3 font-bold text-right">Sumber Wallet</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-current/10">
+                {spendingBreakdown.map((item) => (
+                  <tr key={item.jenis} className="transition-colors hover:bg-current/[0.02]">
+                    <td className="py-2.5 pr-3">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold ${getCategoryStyle(
+                          item.jenis
+                        )}`}
+                      >
+                        {item.jenis}
+                      </span>
+                    </td>
+                    <td className={`py-2.5 px-3 text-right font-mono font-extrabold tabular-nums ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                      {formatRupiah(item.totalSpend)}
+                    </td>
+                    <td className={`py-2.5 px-3 text-right font-mono font-bold tabular-nums ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                      {item.persentaseKas}%
+                    </td>
+                    <td className="py-2.5 pl-3 text-right">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold ${getAccountStyle(
+                          item.sumberWallet
+                        )}`}
+                      >
+                        {item.sumberWallet || '-'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

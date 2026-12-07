@@ -47,17 +47,26 @@ export function getMonthlyInvestmentMetrics(
   const prevMonth = prevMonthIndex >= 0 ? historyList[prevMonthIndex] : null;
   const prevNetWorth = prevMonth?.totalNetWorth || 0;
 
-  // Dynamic DCA for active month
+  // Dynamic net Deposit/WD (DCA or rotation) for active month from H31:S45 or transactions
   let totalDCA = 0;
-  if (transactions && transactions.length > 0) {
+  if (historyRecord) {
+    const netSheetFlow =
+      (Number(historyRecord.pluangDepositWd) || 0) +
+      (Number(historyRecord.valasBcaDepositWd) || 0) +
+      (Number(historyRecord.usdtBinanceDepositWd) || 0) +
+      (Number(historyRecord.stockbitDepositWd) || 0);
+    if (netSheetFlow !== 0) {
+      totalDCA = netSheetFlow;
+    } else if (historyRecord.dca !== undefined && historyRecord.dca !== 0) {
+      totalDCA = historyRecord.dca;
+    }
+  }
+  if (totalDCA === 0 && transactions && transactions.length > 0) {
     totalDCA = calculateMonthlyDCA(transactions, cleanMonth);
   }
   if (totalDCA === 0 && rawAssets && rawAssets.length > 0) {
     const rawDCA = rawAssets.reduce((sum, a) => sum + (Number(a.depositWd) || 0), 0);
-    if (rawDCA > 0) totalDCA = rawDCA;
-  }
-  if (totalDCA === 0 && historyRecord?.dca !== undefined && historyRecord.dca > 0) {
-    totalDCA = historyRecord.dca;
+    if (rawDCA !== 0) totalDCA = rawDCA;
   }
   if (totalDCA === 0 && INITIAL_INVESTMENT_ASSETS_BY_MONTH[normalizedKey]) {
     const preset = INITIAL_INVESTMENT_ASSETS_BY_MONTH[normalizedKey];
@@ -80,14 +89,46 @@ export function getMonthlyInvestmentMetrics(
   let baseAssets: InvestmentAsset[] = [];
   if (rawAssets && rawAssets.length > 0) {
     baseAssets = rawAssets.map((a) => ({ ...a }));
+  } else if (historyRecord && (historyRecord.pluang || historyRecord.valasBca || historyRecord.usdtBinance || historyRecord.stockbit)) {
+    const fromHist: InvestmentAsset[] = [
+      {
+        nama: 'Pluang - Saham US',
+        nilaiAkhirBulan: historyRecord.pluang || 0,
+        depositWd: historyRecord.pluangDepositWd || 0,
+        alokasiPercent: 0,
+        warna: '#38bdf8'
+      },
+      {
+        nama: 'USD-Valas BCA',
+        nilaiAkhirBulan: historyRecord.valasBca || 0,
+        depositWd: historyRecord.valasBcaDepositWd || 0,
+        alokasiPercent: 0,
+        warna: '#10b981'
+      },
+      {
+        nama: 'BTC/USD-Binance',
+        nilaiAkhirBulan: historyRecord.usdtBinance || 0,
+        depositWd: historyRecord.usdtBinanceDepositWd || 0,
+        alokasiPercent: 0,
+        warna: '#f59e0b'
+      },
+      {
+        nama: 'Stockbit - Saham Indo',
+        nilaiAkhirBulan: historyRecord.stockbit || 0,
+        depositWd: historyRecord.stockbitDepositWd || 0,
+        alokasiPercent: 0,
+        warna: '#8b5cf6'
+      }
+    ].filter((a) => a.nilaiAkhirBulan !== 0 || a.depositWd !== 0);
+    baseAssets = fromHist;
   } else if (INITIAL_INVESTMENT_ASSETS_BY_MONTH[normalizedKey] && INITIAL_INVESTMENT_ASSETS_BY_MONTH[normalizedKey].length > 0) {
     baseAssets = INITIAL_INVESTMENT_ASSETS_BY_MONTH[normalizedKey].map((a) => ({ ...a }));
   } else {
     baseAssets = [];
   }
 
-  // Synchronize depositWd only when none of the assets have their own initial invested capital
-  const hasPerAssetCapital = baseAssets.some((a) => (Number(a.depositWd) || 0) > 0);
+  // Synchronize depositWd only when none of the assets have their own initial invested capital / depositWd
+  const hasPerAssetCapital = baseAssets.some((a) => (Number(a.depositWd) || 0) !== 0);
   const resolvedAssets = baseAssets.map((asset, idx) => {
     const isPluang = asset.nama.toLowerCase().includes('pluang');
     const depositWd = hasPerAssetCapital

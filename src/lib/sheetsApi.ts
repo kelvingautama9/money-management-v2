@@ -329,9 +329,30 @@ export function reconcileBudgetMetrics(
   };
 }
 
+function parsePercentageCell(val: any): number {
+  if (val === null || val === undefined || val === '') return 0;
+  if (typeof val === 'number') {
+    if (isNaN(val)) return 0;
+    if (val !== 0 && Math.abs(val) <= 1.5) {
+      return Number((val * 100).toFixed(2));
+    }
+    return Number(val.toFixed(2));
+  }
+  const str = String(val).trim();
+  if (!str) return 0;
+  const hasPct = str.includes('%');
+  const cleaned = str.replace(/[^0-9.,-]/g, '').replace(',', '.');
+  const parsed = parseFloat(cleaned);
+  if (isNaN(parsed)) return 0;
+  if (!hasPct && parsed !== 0 && Math.abs(parsed) <= 1.5) {
+    return Number((parsed * 100).toFixed(2));
+  }
+  return Number(parsed.toFixed(2));
+}
+
 /**
  * Parses both transaction records (columns A..F) and the spreadsheet's precalculated
- * monthly summary tables (columns H..N) from Google Sheets grid data.
+ * monthly summary tables (columns H..S) from Google Sheets grid data.
  */
 export function parseSheetGridData(
   rows: string[][],
@@ -339,7 +360,8 @@ export function parseSheetGridData(
 ): { transactions: Transaction[]; summary: SheetSummary } {
   const transactions: Transaction[] = [];
   const summary: SheetSummary = {
-    accountBalances: {}
+    accountBalances: {},
+    accountSpendPercents: {}
   };
 
   if (!rows || rows.length === 0) {
@@ -350,6 +372,10 @@ export function parseSheetGridData(
   let readingAccountSection = false;
   let budgetColIndex = -1;
   let readingBudgetSection = false;
+  let spendingColIndex = -1;
+  let readingSpendingSection = false;
+  let historyColIndex = -1;
+  let readingHistorySection = false;
   const budgetHeaderMap = {
     name: -1,
     saldoAwal: -1,
@@ -508,6 +534,125 @@ export function parseSheetGridData(
               summary.accountBalances[cleanKey] = balance;
             }
           }
+          // Capture Spend Bulan Ini (%) in column accountColIndex + 2 (Col J) if present
+          const rawSpendPct = row[accountColIndex + 2];
+          if (rawSpendPct !== undefined && rawSpendPct !== '' && summary.accountSpendPercents) {
+            const pct = parsePercentageCell(rawSpendPct);
+            summary.accountSpendPercents[accCell] = pct;
+            summary.accountSpendPercents[accCellLower] = pct;
+          }
+        }
+      }
+    }
+
+    // Section C: Read active "Jenis Spending" table rows (L7:O12)
+    if (readingSpendingSection && spendingColIndex >= 0) {
+      const jenisCell = (row[spendingColIndex] || '').toString().trim();
+      const jenisLower = jenisCell.toLowerCase();
+
+      if (
+        !jenisCell ||
+        jenisLower.startsWith('total') ||
+        jenisLower.includes('jenis budgeting') ||
+        jenisLower === 'date'
+      ) {
+        readingSpendingSection = false;
+      } else if (!jenisLower.includes('jenis spending')) {
+        const totalSpend = parseCurrencyToNumber(row[spendingColIndex + 1]);
+        const persentaseKas = parsePercentageCell(row[spendingColIndex + 2]);
+        const sumberWallet = (row[spendingColIndex + 3] || '').toString().trim() || 'Bank BCA';
+
+        if (!summary.spendingBreakdown) summary.spendingBreakdown = [];
+        summary.spendingBreakdown.push({
+          jenis: jenisCell,
+          totalSpend,
+          persentaseKas,
+          sumberWallet
+        });
+      }
+    }
+
+    // Section D: Read active Multi-Broker Investment History table rows (H31:S45)
+    if (readingHistorySection && historyColIndex >= 0) {
+      const dateCell = (row[historyColIndex] || '').toString().trim();
+      const dateLower = dateCell.toLowerCase();
+
+      // Check if this row is the footer row containing "Total Profit (2026)"
+      const hasTotalProfitLabel = row.some((cell) =>
+        String(cell || '').toLowerCase().includes('total profit')
+      );
+      if (hasTotalProfitLabel) {
+        const tpVal = parseCurrencyToNumber(row[historyColIndex + 10]);
+        const tpPct = parsePercentageCell(row[historyColIndex + 11]);
+        if (tpVal !== 0) summary.totalProfit2026 = tpVal;
+        if (tpPct !== 0) summary.totalProfit2026Pct = tpPct;
+        readingHistorySection = false;
+      } else if (dateLower.startsWith('note') || dateLower.startsWith('total')) {
+        readingHistorySection = false;
+      } else if (
+        dateCell &&
+        dateLower !== 'date' &&
+        !row.some((cell) => String(cell || '').toLowerCase().includes('nilai akhir bulan'))
+      ) {
+        const monthNames = [
+          'januari',
+          'februari',
+          'maret',
+          'april',
+          'mei',
+          'juni',
+          'juli',
+          'agustus',
+          'september',
+          'oktober',
+          'november',
+          'desember'
+        ];
+        if (monthNames.includes(dateLower)) {
+          const pluang = parseCurrencyToNumber(row[historyColIndex + 1]);
+          const pluangDepositWd = parseCurrencyToNumber(row[historyColIndex + 2]);
+          const valasBca = parseCurrencyToNumber(row[historyColIndex + 3]);
+          const valasBcaDepositWd = parseCurrencyToNumber(row[historyColIndex + 4]);
+          const usdtBinance = parseCurrencyToNumber(row[historyColIndex + 5]);
+          const usdtBinanceDepositWd = parseCurrencyToNumber(row[historyColIndex + 6]);
+          const stockbit = parseCurrencyToNumber(row[historyColIndex + 7]);
+          const stockbitDepositWd = parseCurrencyToNumber(row[historyColIndex + 8]);
+          const totalNetWorth = parseCurrencyToNumber(row[historyColIndex + 9]);
+          const netProfitMoM = parseCurrencyToNumber(row[historyColIndex + 10]);
+          const pnlPercent = parsePercentageCell(row[historyColIndex + 11]);
+
+          const hasAnyValue =
+            totalNetWorth > 0 ||
+            pluang !== 0 ||
+            valasBca !== 0 ||
+            usdtBinance !== 0 ||
+            stockbit !== 0 ||
+            pluangDepositWd !== 0 ||
+            valasBcaDepositWd !== 0 ||
+            usdtBinanceDepositWd !== 0 ||
+            stockbitDepositWd !== 0;
+
+          if (hasAnyValue) {
+            const netDca =
+              pluangDepositWd + valasBcaDepositWd + usdtBinanceDepositWd + stockbitDepositWd;
+            if (!summary.investmentHistory) summary.investmentHistory = [];
+            summary.investmentHistory.push({
+              bulan: normalizeMonthTitleCase(dateCell),
+              pluang,
+              pluangDepositWd,
+              valasBca,
+              valasBcaDepositWd,
+              usdtBinance,
+              usdtBinanceDepositWd,
+              stockbit,
+              stockbitDepositWd,
+              totalNetWorth,
+              netProfitMoM,
+              pnlPercent,
+              dca: netDca,
+              isClosed: totalNetWorth > 0
+            });
+          }
         }
       }
     }
@@ -594,15 +739,15 @@ export function parseSheetGridData(
         if (budgetHeaderMap.keterangan === -1) budgetHeaderMap.keterangan = c + 6;
       }
 
-      // Check Total Aset (Net Worth)
+      // Check Total Aset (Net Worth) - ignore table header "NET WORTH (AKHIR BULAN)"
       if (
-        cellTextLower === 'total aset' ||
-        cellTextLower === 'total asset' ||
-        cellTextLower === 'total assets' ||
-        cellTextLower.includes('total aset') ||
-        cellTextLower.includes('kekayaan bersih') ||
-        cellTextLower.includes('net worth') ||
-        cellTextLower === 'grand total'
+        !cellTextLower.includes('akhir bulan') &&
+        (cellTextLower === 'total aset' ||
+          cellTextLower === 'total asset' ||
+          cellTextLower === 'total assets' ||
+          cellTextLower.includes('total aset') ||
+          cellTextLower.includes('kekayaan bersih') ||
+          (!summary.totalAset && cellTextLower === 'net worth'))
       ) {
         let targetCol = c + 1;
         let targetRow = rowIndex + 1;
@@ -682,14 +827,39 @@ export function parseSheetGridData(
         accountColIndex = c;
       }
 
-      // Check Emergency Fund
-      if (cellTextLower.includes('dana darurat (blu bca)') || cellTextLower.includes('dana darurat saat ini')) {
+      // Check Jenis Spending table header (L7:O12)
+      if (cellTextLower === 'jenis spending') {
+        readingSpendingSection = true;
+        spendingColIndex = c;
+      }
+
+      // Check Multi-Broker Investment History table header (H31:S45)
+      if (
+        cellTextLower === 'date' &&
+        row.some((cell) => {
+          const s = String(cell || '').toLowerCase();
+          return s.includes('pluang') || s.includes('net worth') || s.includes('valas');
+        })
+      ) {
+        readingHistorySection = true;
+        historyColIndex = c;
+      }
+
+      // Check Emergency Fund: catches "Dana Darurat (SEABANK)", "Dana Darurat (Blu BCA)", or any bank in parentheses
+      if (
+        cellTextLower.startsWith('dana darurat (') ||
+        cellTextLower.includes('dana darurat (') ||
+        cellTextLower.includes('dana darurat saat ini')
+      ) {
         const nextVal = row[c + 1] ?? row[c + 2];
         const num = parseCurrencyToNumber(nextVal);
-        if (num > 0) {
+        const walletMatch = cellText.match(/\(([^)]+)\)/);
+        const walletName = walletMatch ? walletMatch[1].trim() : undefined;
+        if (num >= 0 && nextVal !== undefined && nextVal !== '') {
           summary.emergencyFund = {
             ...(summary.emergencyFund || { target: 12000000, kekurangan: 0, persentase: 0 }),
-            current: num
+            current: num,
+            ...(walletName ? { accountName: walletName } : {})
           };
         }
       }
@@ -697,9 +867,29 @@ export function parseSheetGridData(
       if (cellTextLower.includes('target dana darurat')) {
         const nextVal = row[c + 1] ?? row[c + 2];
         const num = parseCurrencyToNumber(nextVal);
-        if (num > 0 && summary.emergencyFund) {
-          summary.emergencyFund.target = num;
+        if (num > 0) {
+          summary.emergencyFund = {
+            ...(summary.emergencyFund || { current: 0, kekurangan: 0, persentase: 0 }),
+            target: num
+          };
         }
+      }
+
+      if (cellTextLower.includes('kekurangan dana darurat')) {
+        const rawKekurangan = row[c + 1];
+        const rawPct = row[c + 2] ?? row[c + 3];
+        const kekuranganVal =
+          rawKekurangan !== undefined && rawKekurangan !== ''
+            ? parseCurrencyToNumber(rawKekurangan)
+            : undefined;
+        const pctVal =
+          rawPct !== undefined && rawPct !== '' ? parsePercentageCell(rawPct) : undefined;
+
+        summary.emergencyFund = {
+          ...(summary.emergencyFund || { current: 0, target: 12000000, kekurangan: 0, persentase: 0 }),
+          ...(kekuranganVal !== undefined ? { kekurangan: kekuranganVal } : {}),
+          ...(pctVal !== undefined ? { persentase: pctVal } : {})
+        };
       }
     }
   });
@@ -733,6 +923,7 @@ export function parseSheetGridData(
       'jago-transport',
       'jago-entertainment',
       'blu bca - date',
+      'blu bca - social',
       'cash'
     ];
 
@@ -881,7 +1072,7 @@ export async function batchFetchAllMonthTabs(
   if (accessToken) {
     try {
       const queryParams = monthTabs
-        .map((tab) => `ranges=${encodeURIComponent(formatSheetRange(tab, 'A1:N500'))}`)
+        .map((tab) => `ranges=${encodeURIComponent(formatSheetRange(tab, 'A1:T500'))}`)
         .join('&');
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&${queryParams}`;
       const res = await fetch(url, {
@@ -910,7 +1101,7 @@ export async function batchFetchAllMonthTabs(
   await Promise.all(
     monthTabs.map(async (tabName) => {
       try {
-        const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, tabName, 'A1:N500');
+        const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, tabName, 'A1:T500');
         if (rawGrid && rawGrid.length > 0) {
           result[tabName] = parseSheetGridData(rawGrid as string[][], tabName);
         }
@@ -970,11 +1161,11 @@ export async function fetchSheetValues(
 
   // Direct link fallback without Google login (read-only)
   let sheetName = 'SEPTEMBER';
-  let cellRange = 'A1:N500';
+  let cellRange = 'A1:T500';
   if (range.includes('!')) {
     const parts = range.split('!');
     sheetName = parts[0].replace(/^'|'$/g, '').replace(/''/g, "'");
-    cellRange = parts[1] || 'A1:N500';
+    cellRange = parts[1] || 'A1:T500';
   }
   const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, sheetName, cellRange);
   return (rawGrid as string[][]) || [];

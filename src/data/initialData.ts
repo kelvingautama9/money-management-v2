@@ -152,6 +152,7 @@ export const AVAILABLE_ACCOUNTS = [
   'Seabank',
   'Blu BCA - Savings',
   'Blu BCA - Date',
+  'Blu BCA - Social',
   'Allo Bank',
   'Jago-Transport',
   'Jago-Entertainment',

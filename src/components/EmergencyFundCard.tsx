@@ -19,8 +19,16 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
 
   const isDark = settings.themeMode === 'dark';
 
-  const percent = fund.target > 0 ? Math.min(100, Number(((fund.current / fund.target) * 100).toFixed(1))) : 0;
-  const shortfall = Math.max(0, fund.target - fund.current);
+  const percent =
+    fund.persentase !== undefined && fund.persentase > 0
+      ? fund.persentase
+      : fund.target > 0
+      ? Math.min(100, Number(((fund.current / fund.target) * 100).toFixed(1)))
+      : 0;
+  const shortfall =
+    fund.kekurangan !== undefined && fund.kekurangan !== 0
+      ? Math.abs(fund.kekurangan)
+      : Math.max(0, fund.target - fund.current);
   const runwayMonths = monthlyExpenseBaseline > 0 ? (fund.current / monthlyExpenseBaseline).toFixed(1) : '0';
   const monthsToTarget = monthlyContribution > 0 ? Math.ceil(shortfall / monthlyContribution) : 0;
 
@@ -38,7 +46,7 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
             </span>
           </div>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-            Blu BCA - Savings
+            {fund.accountName || 'Seabank'}
           </p>
         </div>
       </div>

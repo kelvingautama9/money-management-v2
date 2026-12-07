@@ -199,6 +199,12 @@ export const ACCOUNT_STYLES: Record<string, SheetChipStyle> = {
     rawBg: '#1e293b',
     rawText: '#f1f5f9'
   },
+  'Blu BCA - Social': {
+    bg: 'bg-[#3b82f6] text-[#ffffff] border border-[#2563eb]',
+    text: '#ffffff',
+    rawBg: '#3b82f6',
+    rawText: '#ffffff'
+  },
   'Cash': {
     bg: 'bg-[#e2e8f0] text-[#0f172a] border border-[#cbd5e1]',
     text: '#0f172a',

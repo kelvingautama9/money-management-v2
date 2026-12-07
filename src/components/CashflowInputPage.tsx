@@ -178,6 +178,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
     else if (kat === 'Entertainment') setSelectedAccount('Jago-Entertainment');
     else if (kat === 'Investment') setSelectedAccount('Investasi');
     else if (kat === 'Dana Darurat') setSelectedAccount('Blu BCA - Savings');
+    else if (kat === 'Social') setSelectedAccount('Blu BCA - Social');
     else if (kat === 'Dating') setSelectedAccount('Blu BCA - Date');
     else if (kat === 'Salary') {
       setSelectedAccount('Bank BCA');

@@ -82,6 +82,7 @@ export interface EmergencyFund {
   target: number;
   kekurangan: number;
   persentase: number;
+  accountName?: string;
 }
 
 export interface InvestmentAsset {
@@ -95,13 +96,25 @@ export interface InvestmentAsset {
 export interface InvestmentHistory {
   bulan: string;
   pluang: number;
+  pluangDepositWd?: number;
   valasBca: number;
+  valasBcaDepositWd?: number;
   usdtBinance: number;
+  usdtBinanceDepositWd?: number;
+  stockbit?: number;
+  stockbitDepositWd?: number;
   totalNetWorth: number;
   netProfitMoM: number;
   pnlPercent: number;
   dca?: number;
   isClosed?: boolean;
+}
+
+export interface SpendingBreakdownItem {
+  jenis: string;
+  totalSpend: number;
+  persentaseKas: number;
+  sumberWallet: string;
 }
 
 export interface SheetSummary {
@@ -115,8 +128,13 @@ export interface SheetSummary {
   sourceMethod?: 'cell_anchor' | 'account_table' | 'component_sum' | 'transactions';
   hasRealActivity?: boolean;
   accountBalances?: Record<string, number>;
+  accountSpendPercents?: Record<string, number>;
   emergencyFund?: Partial<EmergencyFund>;
   budgets?: Partial<BudgetCategory>[];
+  spendingBreakdown?: SpendingBreakdownItem[];
+  investmentHistory?: InvestmentHistory[];
+  totalProfit2026?: number;
+  totalProfit2026Pct?: number;
 }
 
 export type ThemeMode = 'beige' | 'light' | 'dark';

@@ -7,9 +7,11 @@ import {
   InvestmentAsset,
   InvestmentHistory,
   EmergencyFund,
-  ActivePage
+  ActivePage,
+  SpendingBreakdownItem
 } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
+import { getAccountStyle, getCategoryStyle } from '../lib/sheetStyles';
 import { triggerHaptic } from '../lib/haptics';
 import { UnifiedMonthlyReportModal } from './UnifiedMonthlyReportModal';
 import { RingkasanLineChart } from './RingkasanLineChart';
@@ -47,6 +49,7 @@ interface ExecutiveSummaryProps {
   sisaSaldoIncome: number;
   settings: GlassSettings;
   budgets?: BudgetCategory[];
+  spendingBreakdown?: SpendingBreakdownItem[];
   accounts?: AccountBalance[];
   transactions?: Transaction[];
   assets?: InvestmentAsset[];
@@ -72,6 +75,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
   sisaSaldoIncome,
   settings,
   budgets = [],
+  spendingBreakdown = [],
   accounts = [],
   transactions = [],
   assets = [],
@@ -488,13 +492,13 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
         <div className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${cardSurface}`}>
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-xs font-semibold opacity-75 truncate">
-              Dana Darurat
+              Dana Darurat {emergencyFund?.accountName ? `(${emergencyFund.accountName})` : ''}
             </span>
             <ShieldCheck className="w-4 h-4 text-[#059669] dark:text-emerald-400 shrink-0" />
           </div>
           <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <span className="text-lg sm:text-xl font-black font-mono tabular-nums leading-none">
-              {wealthRatios.runwayMonths} <span className="text-xs font-bold opacity-65">Bln</span>
+              {emergencyFund?.persentase ? `${emergencyFund.persentase}%` : `${wealthRatios.runwayMonths} Bln`}
             </span>
             <span
               className={`text-[10px] font-bold px-2 py-0.5 rounded-md leading-tight ${
@@ -507,7 +511,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                   : 'bg-[#fef3c7] text-[#b45309]'
               }`}
             >
-              {wealthRatios.runwayMonths >= 6 ? 'Optimal' : wealthRatios.runwayMonths >= 3 ? 'Aman' : '< 3 Bln'}
+              {wealthRatios.runwayMonths} Bln
             </span>
           </div>
         </div>
@@ -662,6 +666,51 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                 })}
               </div>
             )}
+
+            {/* Rincian Jenis Spending & Sumber Wallet (L7:O12) */}
+            {spendingBreakdown.length > 0 && (
+              <div className="pt-3 mt-2 border-t border-current/10 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-70">
+                    Jenis Spending & Sumber Wallet
+                  </span>
+                  <span className="text-[10px] font-mono opacity-60">Rasio Kas</span>
+                </div>
+                <div className="divide-y divide-current/10">
+                  {spendingBreakdown.map((item) => (
+                    <div
+                      key={item.jenis}
+                      className="py-2 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${getCategoryStyle(
+                            item.jenis
+                          )}`}
+                        >
+                          {item.jenis}
+                        </span>
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold truncate ${getAccountStyle(
+                            item.sumberWallet
+                          )}`}
+                        >
+                          {item.sumberWallet || '-'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5 shrink-0 font-mono tabular-nums">
+                        <span className="font-bold text-[11px]">
+                          {displayMoney(item.totalSpend)}
+                        </span>
+                        <span className="text-[11px] font-extrabold opacity-75 w-12 text-right">
+                          {item.persentaseKas}%
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -752,7 +801,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                     {emergencyFund && (
                       <div className="py-2.5 flex items-center justify-between gap-2 text-xs">
                         <span className="font-bold truncate">
-                          Dana Darurat ({emergencyFund.persentase}%)
+                          Dana Darurat {emergencyFund.accountName ? `(${emergencyFund.accountName})` : ''} • {emergencyFund.persentase}%
                         </span>
                         <span className="font-mono font-extrabold tabular-nums shrink-0">
                           {displayMoney(emergencyFund.current)}

@@ -18,7 +18,8 @@ import {
   SheetSummary,
   ThemeMode,
   TradeRecord,
-  ActiveAssetSummary
+  ActiveAssetSummary,
+  SpendingBreakdownItem
 } from './types';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -293,14 +294,7 @@ export default function App() {
   });
 
   const [customAccountsList, setCustomAccountsList] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('kelvin_financial_accounts_list');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return [
+    const defaultAccounts = [
       'Bank BCA',
       'Seabank',
       'Blu BCA - Savings',
@@ -309,8 +303,24 @@ export default function App() {
       'Jago-Transport',
       'Jago-Entertainment',
       'Blu BCA - Date',
+      'Blu BCA - Social',
       'Cash'
     ];
+    try {
+      const saved = localStorage.getItem('kelvin_financial_accounts_list');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          if (!parsed.some((a: string) => a.toLowerCase().includes('social'))) {
+            const merged = [...parsed, 'Blu BCA - Social'];
+            localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(merged));
+            return merged;
+          }
+          return parsed;
+        }
+      }
+    } catch (e) {}
+    return defaultAccounts;
   });
 
   // Precalculated summary values from Google Sheets (columns H..N) or monthly defaults
@@ -622,12 +632,31 @@ export default function App() {
               (cleanAcc.includes('transport') && cleanK.includes('transport')) ||
               (cleanAcc.includes('entertainment') && cleanK.includes('entertainment')) ||
               (cleanAcc.includes('date') && cleanK.includes('date')) ||
+              (cleanAcc.includes('social') && cleanK.includes('social')) ||
               (cleanAcc.includes('cash') && cleanK.includes('cash'))
             ) {
               if (typeof v === 'number') {
                 sheetBalance = v;
                 break;
               }
+            }
+          }
+        }
+      }
+
+      // Check if sheet has precalculated spend percent for this wallet (Col J)
+      let sheetSpendPct: number | undefined = undefined;
+      if (activeSummary?.accountSpendPercents) {
+        const pcts = activeSummary.accountSpendPercents;
+        if (typeof pcts[accName] === 'number') {
+          sheetSpendPct = pcts[accName];
+        } else {
+          const cleanAcc = accName.toLowerCase().replace(/[^a-z0-9]/g, '');
+          for (const [k, v] of Object.entries(pcts)) {
+            const cleanK = k.toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (cleanK === cleanAcc) {
+              sheetSpendPct = v;
+              break;
             }
           }
         }
@@ -646,7 +675,9 @@ export default function App() {
           .filter((t) => t.akun.toLowerCase().includes(accName.toLowerCase()) && t.tipe === 'Expense')
           .reduce((sum, t) => sum + t.jumlah, 0);
         const spendPercent =
-          totalSaldo > 0 && accExpenses > 0
+          sheetSpendPct !== undefined
+            ? sheetSpendPct
+            : totalSaldo > 0 && accExpenses > 0
             ? Number(((accExpenses / (totalSaldo + accExpenses)) * 100).toFixed(1))
             : 0;
         return {
@@ -692,7 +723,7 @@ export default function App() {
     });
   }, [transactions, activeSummary, sheetName, user, customAccountsList]);
 
-  // 5. Emergency Fund Metrics (derived from active month summary or accounts)
+  // 5. Emergency Fund Metrics (derived from active month summary H19:J21 or accounts)
   const emergencyFund: EmergencyFund = useMemo(() => {
     if (isZeroState) {
       return {
@@ -702,27 +733,42 @@ export default function App() {
         persentase: 0
       };
     }
-    if (activeSummary?.emergencyFund && activeSummary.emergencyFund.current) {
+    if (activeSummary?.emergencyFund && activeSummary.emergencyFund.current !== undefined) {
       const curr = activeSummary.emergencyFund.current;
       const tgt = activeSummary.emergencyFund.target || 12000000;
+      const kekurangan =
+        activeSummary.emergencyFund.kekurangan !== undefined
+          ? activeSummary.emergencyFund.kekurangan
+          : curr - tgt;
+      const persentase =
+        activeSummary.emergencyFund.persentase !== undefined && activeSummary.emergencyFund.persentase > 0
+          ? activeSummary.emergencyFund.persentase
+          : tgt > 0
+          ? Number(((curr / tgt) * 100).toFixed(1))
+          : 0;
       return {
         current: curr,
         target: tgt,
-        kekurangan: curr - tgt,
-        persentase: tgt > 0 ? Number(((curr / tgt) * 100).toFixed(1)) : 0
+        kekurangan,
+        persentase,
+        accountName: activeSummary.emergencyFund.accountName || 'Seabank'
       };
     }
-    const bluAcc = accounts.find((a) =>
-      a.nama.toLowerCase().includes('blu bca - savings') ||
-      a.nama.toLowerCase().includes('dana darurat')
-    );
-    const bluSavings = bluAcc ? Math.max(0, bluAcc.totalSaldo) : 0;
+    const efAcc =
+      accounts.find((a) => a.nama.toLowerCase().includes('seabank')) ||
+      accounts.find(
+        (a) =>
+          a.nama.toLowerCase().includes('blu bca - savings') ||
+          a.nama.toLowerCase().includes('dana darurat')
+      );
+    const efSavings = efAcc ? Math.max(0, efAcc.totalSaldo) : 0;
     const target = 12000000;
     return {
-      current: bluSavings,
+      current: efSavings,
       target,
-      kekurangan: bluSavings - target,
-      persentase: target > 0 ? Number(((bluSavings / target) * 100).toFixed(1)) : 0
+      kekurangan: efSavings - target,
+      persentase: target > 0 ? Number(((efSavings / target) * 100).toFixed(1)) : 0,
+      accountName: efAcc?.nama || 'Seabank'
     };
   }, [activeSummary, accounts, isZeroState]);
 
@@ -783,21 +829,88 @@ export default function App() {
     return `${sheetName} 2026`;
   }, [sheetName]);
 
-  // Pure Organic Investment Realized Profit 2026 (From closed months in history)
+  // Effective Investment History (Prefers Google Sheet H31:S45 table when parsed)
+  const effectiveHistory: InvestmentHistory[] = useMemo(() => {
+    if (isZeroState) return [];
+    if (activeSummary?.investmentHistory && activeSummary.investmentHistory.length > 0) {
+      return activeSummary.investmentHistory;
+    }
+    for (const sum of Object.values(sheetSummaries)) {
+      if (sum?.investmentHistory && sum.investmentHistory.length > 0) {
+        return sum.investmentHistory;
+      }
+    }
+    return history;
+  }, [activeSummary, sheetSummaries, history, isZeroState]);
+
+  // Pure Organic Investment Realized Profit 2026 (From Google Sheet Row 45 or closed months in history)
   const totalProfit2026 = useMemo(() => {
-    // Sum of all closed months in history (April to August = Rp 1.148.790)
-    // Never subtracted by running month's DCA to avoid phantom loss
-    const closedMonthsProfit = history
+    if (isZeroState) return 0;
+    if (activeSummary?.totalProfit2026 !== undefined && activeSummary.totalProfit2026 !== 0) {
+      return activeSummary.totalProfit2026;
+    }
+    const closedMonthsProfit = effectiveHistory
       .filter((h) => !h.bulan.toLowerCase().includes('est') && h.netProfitMoM !== undefined)
       .reduce((sum, h) => sum + (h.netProfitMoM || 0), 0);
-
-    if (isZeroState) return 0;
     return closedMonthsProfit;
-  }, [history, isZeroState]);
+  }, [activeSummary, effectiveHistory, isZeroState]);
+
+  // Jenis Spending & Sumber Wallet Breakdown (100% identical to Google Sheet table L7:O12)
+  const spendingBreakdown: SpendingBreakdownItem[] = useMemo(() => {
+    if (isZeroState) return [];
+    if (activeSummary?.spendingBreakdown && activeSummary.spendingBreakdown.length > 0) {
+      return activeSummary.spendingBreakdown;
+    }
+    // Dynamic fallback matching L7:O12 structure from active month transactions
+    const totalOut = transactions
+      .filter((t) => t.tipe === 'Expense')
+      .reduce((s, t) => s + t.jumlah, 0);
+    const definitions: Array<{ jenis: string; match: (cat: string) => boolean; defaultWallet: string }> = [
+      {
+        jenis: 'Uang Bulanan',
+        match: (c) => c === 'uang bulanan' || c.includes('uang bulanan') || c.includes('belanja'),
+        defaultWallet: 'Bank BCA'
+      },
+      {
+        jenis: 'Jajan',
+        match: (c) => c === 'jajan' || c.includes('jajan') || c.includes('makan'),
+        defaultWallet: 'Allo Bank'
+      },
+      {
+        jenis: 'Transport',
+        match: (c) => c.includes('transport') || c.includes('bensin'),
+        defaultWallet: 'Jago-Transport'
+      },
+      {
+        jenis: 'Listrik',
+        match: (c) => c.includes('listrik'),
+        defaultWallet: 'Bank BCA'
+      },
+      {
+        jenis: 'Entertainment',
+        match: (c) => c.includes('entertainment') || c.includes('hiburan'),
+        defaultWallet: 'Jago-Entertainment'
+      }
+    ];
+    return definitions.map((def) => {
+      const matchedTxs = transactions.filter(
+        (t) => t.tipe === 'Expense' && def.match((t.kategori || '').toLowerCase())
+      );
+      const spend = matchedTxs.reduce((s, t) => s + t.jumlah, 0);
+      const wallet = matchedTxs[0]?.akun || def.defaultWallet;
+      const pct = totalOut > 0 ? Number(((spend / totalOut) * 100).toFixed(2)) : 0;
+      return {
+        jenis: def.jenis,
+        totalSpend: spend,
+        persentaseKas: pct,
+        sumberWallet: wallet
+      };
+    });
+  }, [activeSummary, transactions, isZeroState]);
 
   const activeTransactions = useMemo(() => (isZeroState ? [] : transactions), [isZeroState, transactions]);
   const activeAssets = useMemo(() => (isZeroState ? [] : assets), [isZeroState, assets]);
-  const activeHistory = useMemo(() => (isZeroState ? [] : history), [isZeroState, history]);
+  const activeHistory = useMemo(() => (isZeroState ? [] : effectiveHistory), [isZeroState, effectiveHistory]);
 
   // --- Handlers for Google Sheets Sync & Auth ---
   const handleGoogleLogin = async () => {
@@ -985,8 +1098,8 @@ export default function App() {
     if (cleanId && !cleanId.startsWith('1x_SheetsID')) {
       try {
         setIsSyncing(true);
-        // Fetch A1:N500 to capture all transaction records and summary metrics
-        const safeRange = formatSheetRange(cleanTarget, 'A1:N500');
+        // Fetch A1:T500 to capture all transaction records and summary metrics (including columns O..S)
+        const safeRange = formatSheetRange(cleanTarget, 'A1:T500');
         const rows = await fetchSheetValues(cleanId, safeRange, token);
         if (rows && rows.length > 0) {
           const { transactions: parsedRows, summary } = parseSheetGridData(rows, cleanTarget);
@@ -1447,7 +1560,7 @@ export default function App() {
 
         // 2. Refresh Active Monthly Sheet silently
         if (sheetName && !sheetName.toUpperCase().includes('INVEST')) {
-          const safeRange = formatSheetRange(sheetName, 'A1:N500');
+          const safeRange = formatSheetRange(sheetName, 'A1:T500');
           const rows = await fetchSheetValues(cleanId, safeRange, token);
           if (rows && rows.length > 0) {
             const { transactions: parsedRows, summary } = parseSheetGridData(rows, sheetName);
@@ -1565,8 +1678,8 @@ export default function App() {
          console.warn('Could not refresh remote sheet titles:', e);
        }
 
-      // 2. Fetch grid data A1:N500 to capture all transactions and summary metrics
-      const safeRange = formatSheetRange(activeSheetName, 'A1:N500');
+      // 2. Fetch grid data A1:T500 to capture all transactions and summary metrics (including columns O..S)
+      const safeRange = formatSheetRange(activeSheetName, 'A1:T500');
       const rows = await fetchSheetValues(cleanId, safeRange, token);
       if (rows && rows.length > 0) {
         const { transactions: parsedRows, summary } = parseSheetGridData(rows, activeSheetName);
@@ -2417,6 +2530,7 @@ export default function App() {
                       sisaSaldoIncome={sisaSaldoIncome}
                       settings={glassSettings}
                       budgets={budgets}
+                      spendingBreakdown={spendingBreakdown}
                       accounts={accounts}
                       transactions={activeTransactions}
                       assets={activeAssets}
@@ -2456,6 +2570,7 @@ export default function App() {
                   {activePage === 'budgeting' && (
                     <BudgetingTracker
                       budgets={budgets}
+                      spendingBreakdown={spendingBreakdown}
                       settings={glassSettings}
                       currentSheetName={sheetName}
                       onAddBudget={handleAddBudget}

@@ -96,19 +96,19 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
     {
       id: 'cashflow',
       label: 'Input Mutasi',
-      sublabel: 'Input Cepat & Riwayat',
+      sublabel: 'Riwayat Transaksi',
       icon: PlusCircle
     },
     {
       id: 'budgeting',
       label: 'Budgeting',
-      sublabel: 'Alokasi & Sisa Plafon',
+      sublabel: 'Alokasi Dana',
       icon: PieChart
     },
     {
       id: 'accounts',
       label: 'Saldo Rekening',
-      sublabel: 'Bank, E-Wallet & Transfer',
+      sublabel: 'Saldo Semua Wallet',
       icon: Landmark
     },
     {
@@ -120,7 +120,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
     {
       id: 'investing',
       label: 'Jurnal Trading',
-      sublabel: 'Tab INVESTMENT (30s)',
+      sublabel: 'Rekap Investasi',
       icon: CandlestickChart
     }
   ];
