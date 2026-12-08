@@ -70,21 +70,8 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
   const drawerScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (isMobileOpen) {
-      const prevBodyOverflow = document.body.style.overflow;
-      const prevHtmlOverflow = document.documentElement.style.overflow;
-      const prevBodyOverscroll = document.body.style.overscrollBehavior;
-      document.body.style.overflow = 'hidden';
-      document.documentElement.style.overflow = 'hidden';
-      document.body.style.overscrollBehavior = 'none';
-      if (drawerScrollRef.current) {
-        drawerScrollRef.current.scrollTop = 0;
-      }
-      return () => {
-        document.body.style.overflow = prevBodyOverflow;
-        document.documentElement.style.overflow = prevHtmlOverflow;
-        document.body.style.overscrollBehavior = prevBodyOverscroll;
-      };
+    if (isMobileOpen && drawerScrollRef.current) {
+      drawerScrollRef.current.scrollTop = 0;
     }
   }, [isMobileOpen]);
 
@@ -163,7 +150,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
 
   const renderSidebarContent = (inMobileDrawer: boolean = false) => {
     return (
-      <div className="w-[256px] h-full max-h-[100dvh] flex flex-col justify-between select-none shrink-0 overscroll-contain pb-[env(safe-area-inset-bottom)]">
+      <div className="w-[256px] h-full flex flex-col justify-between select-none shrink-0 pb-[env(safe-area-inset-bottom)]">
         {/* TOP SECTION: Primary CTA + Month Sync Bar */}
         <div className="p-3 space-y-2.5 border-b border-current/10 shrink-0">
           {inMobileDrawer && (
@@ -427,16 +414,16 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
     typeof document !== 'undefined'
       ? createPortal(
           <div
-            className={`lg:hidden fixed inset-0 z-[9999] overflow-hidden overscroll-none transition-opacity duration-250 ease-out ${
+            className={`lg:hidden fixed inset-0 z-[9999] transition-opacity duration-250 ease-out ${
               isMobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
             }`}
           >
             <div
               onClick={onCloseMobile}
-              className="fixed inset-0 bg-black/50 touch-none"
+              className="fixed inset-0 bg-black/50"
             />
             <aside
-              className={`fixed inset-y-0 left-0 w-[256px] max-w-[85vw] h-full min-h-screen z-10 border-r shadow-xl overscroll-none transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] after:content-[''] after:absolute after:top-full after:left-0 after:right-0 after:h-32 after:bg-inherit ${sidebarSurface} ${
+              className={`fixed top-0 bottom-0 left-0 w-[256px] max-w-[85vw] h-full z-10 border-r shadow-xl transform-gpu transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform after:content-[''] after:absolute after:top-full after:left-0 after:right-0 after:h-32 after:bg-inherit ${sidebarSurface} ${
                 isMobileOpen ? 'translate-x-0' : '-translate-x-full'
               }`}
             >
@@ -449,11 +436,19 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
 
   return (
     <>
-      {/* DOCKED FULL-HEIGHT DESKTOP LEFT SIDEBAR - Smooth GPU-friendly width collapse without inner text reflow */}
+      {/* Desktop Layout Spacer (keeps main content aligned without sticky scroll-jitter on 144Hz fast scroll) */}
+      <div
+        aria-hidden={isCollapsed}
+        className={`hidden lg:block shrink-0 transition-[width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isCollapsed ? 'w-0' : 'w-[256px]'
+        }`}
+      />
+
+      {/* DOCKED FULL-HEIGHT DESKTOP LEFT SIDEBAR - Rock-solid GPU-pinned position so fast scrolling never lifts the sidebar */}
       <aside
         aria-hidden={isCollapsed}
-        className={`hidden lg:block shrink-0 sticky top-0 h-screen overflow-hidden transition-[width,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] z-30 ${sidebarSurface} ${
-          isCollapsed ? 'w-0 border-r-0' : 'w-[256px] border-r'
+        className={`hidden lg:block fixed top-0 left-0 bottom-0 overflow-hidden transform-gpu transition-[width,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] z-40 ${sidebarSurface} ${
+          isCollapsed ? 'w-0 border-r-0 pointer-events-none' : 'w-[256px] border-r'
         }`}
       >
         {renderSidebarContent(false)}
