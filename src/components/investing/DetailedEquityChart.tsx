@@ -242,8 +242,11 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
       {/* Uncontained Top Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1.5">
-          <h2 className="text-[11px] font-extrabold uppercase tracking-wider opacity-65">
-            Pertumbuhan Laba Bersih (Realized + Floating)
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-baseline gap-1.5 flex-wrap">
+            <span>Laba Bersih</span>
+            <span className="text-[10px] font-semibold normal-case tracking-normal text-slate-500 dark:text-slate-400">
+              (Realized + Floating)
+            </span>
           </h2>
 
           {/* Big Number + Clean Unboxed Net ROI Text (Zero Container Badge) */}
@@ -281,15 +284,15 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
           </div>
         </div>
 
-        {/* Clean Segmented View Toggle */}
+        {/* Clean Compact Segmented View Toggle */}
         <div
-          className={`p-0.5 rounded-lg border flex items-center gap-0.5 self-start sm:self-auto ${
+          className={`p-0.5 rounded-lg border inline-flex items-center gap-0.5 self-start sm:self-auto ${
             isDark ? 'bg-[#131822] border-white/10' : 'bg-black/[0.04] border-black/10'
           }`}
         >
           <button
             onClick={() => setChartType('line')}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
               chartType === 'line'
                 ? 'bg-[#1d4ed8] text-white'
                 : isDark
@@ -301,7 +304,7 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
           </button>
           <button
             onClick={() => setChartType('bar')}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
               chartType === 'bar'
                 ? 'bg-[#1d4ed8] text-white'
                 : isDark
@@ -314,64 +317,56 @@ export const DetailedEquityChart: React.FC<DetailedEquityChartProps> = ({
         </div>
       </div>
 
-      {/* Sub-stats Strip */}
-      <div className="flex items-center justify-between flex-wrap gap-2 text-xs font-mono tabular-nums pt-2 border-t border-current/10 opacity-85">
-        <div>
-          {chartMetrics.lastTrade ? (
-            <span>
-              Transaksi Terakhir:{' '}
-              <strong
-                className={
-                  chartMetrics.lastTrade.labaBersih >= 0
-                    ? isDark
-                      ? 'text-emerald-400'
-                      : 'text-[#047857]'
-                    : isDark
-                    ? 'text-rose-400'
-                    : 'text-[#be123c]'
-                }
-              >
-                {chartMetrics.lastTrade.labaBersih >= 0
-                  ? `+${formatRupiah(chartMetrics.lastTrade.labaBersih)}`
-                  : formatRupiah(chartMetrics.lastTrade.labaBersih)}
-              </strong>
-            </span>
-          ) : (
-            <span>
-              Transaksi Terakhir: <strong className="opacity-50">—</strong>
-            </span>
-          )}
+      {/* Sub-stats Strip — Symmetrical 4-Item Grid (2x2 on Mobile, 4-Col on Desktop) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 pt-2.5 pb-1 border-t border-current/10 font-mono tabular-nums">
+        <div className="flex flex-col">
+          <span className="text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400">
+            Realized
+          </span>
+          <strong
+            className={`text-[11px] sm:text-xs font-extrabold mt-0.5 ${
+              isDark ? 'text-emerald-400' : 'text-[#047857]'
+            }`}
+          >
+            {formatRupiah(chartMetrics.totalRealized)}
+          </strong>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
-          <span>
-            High: <strong className="text-[#2563eb] dark:text-sky-400">{formatYAxis(chartMetrics.high)}</strong>
+        <div className="flex flex-col">
+          <span className="text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400">
+            Floating
           </span>
-          <span>
-            Low: <strong>{formatYAxis(chartMetrics.low)}</strong>
+          <strong
+            className={`text-[11px] sm:text-xs font-extrabold mt-0.5 ${
+              chartMetrics.totalFloating >= 0
+                ? isDark
+                  ? 'text-emerald-400'
+                  : 'text-[#047857]'
+                : isDark
+                ? 'text-rose-400'
+                : 'text-[#be123c]'
+            }`}
+          >
+            {formatRupiah(chartMetrics.totalFloating)}
+          </strong>
+        </div>
+
+        <div className="flex flex-col">
+          <span className="text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400">
+            High
           </span>
-          <span>
-            Realized:{' '}
-            <strong className={isDark ? 'text-emerald-400' : 'text-[#047857]'}>
-              {formatRupiah(chartMetrics.totalRealized)}
-            </strong>
+          <strong className="text-[11px] sm:text-xs font-extrabold text-[#2563eb] dark:text-sky-400 mt-0.5">
+            {formatYAxis(chartMetrics.high)}
+          </strong>
+        </div>
+
+        <div className="flex flex-col">
+          <span className="text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400">
+            Low
           </span>
-          <span>
-            Floating:{' '}
-            <strong
-              className={
-                chartMetrics.totalFloating >= 0
-                  ? isDark
-                    ? 'text-emerald-400'
-                    : 'text-[#047857]'
-                  : isDark
-                  ? 'text-rose-400'
-                  : 'text-[#be123c]'
-              }
-            >
-              {formatRupiah(chartMetrics.totalFloating)}
-            </strong>
-          </span>
+          <strong className="text-[11px] sm:text-xs font-extrabold text-slate-800 dark:text-slate-200 mt-0.5">
+            {formatYAxis(chartMetrics.low)}
+          </strong>
         </div>
       </div>
 

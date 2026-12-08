@@ -647,137 +647,157 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
             </div>
           </div>
         </div>
+      </GlassContainer>
 
-        {/* Minimalist Multi-Broker Historical & Deposit/Withdrawal Flow Table (Google Sheet H31:S45, Cols I..S) */}
-        {hasSheetData && history.length > 0 && (
-          <div className="mt-6 pt-6 border-t border-slate-200 dark:border-white/10 space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <div>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200 block">
-                  Rekap Historis & Mutasi Deposit/WD Broker (2026)
-                </span>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Arus Deposit (+) & Withdrawal/Rotasi (-) per Broker (Pluang, USD-Valas BCA, BTC/USD-Binance, Stockbit)
-                </p>
-              </div>
-              <div className="text-right shrink-0">
-                <span className="text-[9px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500 block">
-                  Total Profit (2026)
-                </span>
-                <span
-                  className={`text-xs font-mono font-extrabold tabular-nums ${
-                    displayProfit2026 >= 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                >
-                  {displayProfit2026 >= 0 ? `+${formatRupiah(displayProfit2026)}` : formatRupiah(displayProfit2026)}
-                </span>
-              </div>
+      {/* Containerless Full-Width Section: Performa investasi Bulanan (Google Sheet H31:S45, Cols I..S) */}
+      {hasSheetData && history.length > 0 && (
+        <section className="pt-2 space-y-4">
+          <div className="flex items-end justify-between gap-4 px-1 pb-3 border-b border-slate-300/80 dark:border-white/15">
+            <div>
+              <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                Performa investasi Bulanan
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                history closing bulanan
+              </p>
             </div>
+            <div className="text-right shrink-0">
+              <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block">
+                Total Profit (2026)
+              </span>
+              <span
+                className={`text-sm sm:text-base font-mono font-extrabold tabular-nums ${
+                  displayProfit2026 >= 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {displayProfit2026 >= 0 ? `+${formatRupiah(displayProfit2026)}` : formatRupiah(displayProfit2026)}
+              </span>
+            </div>
+          </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[11px] font-mono tabular-nums">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-white/15 text-[10px] font-sans uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <th className="py-2 pr-3 font-bold">Bulan</th>
-                    <th className="py-2 px-2 font-bold text-right">Pluang US (Nilai / Dep·WD)</th>
-                    <th className="py-2 px-2 font-bold text-right">USD-Valas BCA (Nilai / Dep·WD)</th>
-                    <th className="py-2 px-2 font-bold text-right">BTC-Binance (Nilai / Dep·WD)</th>
-                    <th className="py-2 px-2 font-bold text-right">Stockbit Indo (Nilai / Dep·WD)</th>
-                    <th className="py-2 px-2 font-bold text-right">Net Worth</th>
-                    <th className="py-2 pl-2 font-bold text-right">Profit (MoM)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-white/10">
-                  {history.map((h) => {
-                    const renderFlow = (flow?: number) => {
-                      if (!flow) return <span className="text-[10px] text-slate-400 dark:text-slate-500 block">Rp 0</span>;
-                      const isPos = flow > 0;
+          <div className="overflow-x-auto pb-1">
+            <table className="w-full min-w-[780px] table-fixed text-left border-collapse font-mono tabular-nums">
+              <colgroup>
+                <col className="w-[12%]" />
+                <col className="w-[14.5%]" />
+                <col className="w-[14.5%]" />
+                <col className="w-[14.5%]" />
+                <col className="w-[14.5%]" />
+                <col className="w-[15%]" />
+                <col className="w-[15%]" />
+              </colgroup>
+              <thead>
+                <tr className="border-b border-slate-300/80 dark:border-white/15 text-[11px] font-sans uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th className="py-2.5 pl-1 pr-3 font-extrabold text-left whitespace-nowrap">Bulan</th>
+                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">Pluang</th>
+                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">USD-Valas BCA</th>
+                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">BTC-Binance</th>
+                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">Stockbit</th>
+                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">Net Worth</th>
+                  <th className="py-2.5 pl-3 pr-1 font-extrabold text-right whitespace-nowrap">Profit (MoM)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/80 dark:divide-white/10 text-xs">
+                {history.map((h) => {
+                  const renderFlow = (flow?: number) => {
+                    if (!flow) {
                       return (
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500 block mt-0.5">
+                          Rp 0
+                        </span>
+                      );
+                    }
+                    const isPos = flow > 0;
+                    return (
+                      <span
+                        className={`text-[11px] font-bold block mt-0.5 ${
+                          isPos
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {isPos ? `+${formatRupiah(flow)}` : `-${formatRupiah(Math.abs(flow))}`}
+                      </span>
+                    );
+                  };
+
+                  const profitPos = (h.netProfitMoM || 0) >= 0;
+
+                  return (
+                    <tr
+                      key={h.bulan}
+                      className="hover:bg-slate-200/40 dark:hover:bg-white/[0.03] transition-colors"
+                    >
+                      <td className="py-3 pl-1 pr-3 font-sans font-bold text-xs sm:text-[13px] text-slate-900 dark:text-white whitespace-nowrap align-middle">
+                        {h.bulan}
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                        <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                          {formatRupiah(h.pluang || 0)}
+                        </span>
+                        {renderFlow(h.pluangDepositWd)}
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                        <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                          {formatRupiah(h.valasBca || 0)}
+                        </span>
+                        {renderFlow(h.valasBcaDepositWd)}
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                        <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                          {formatRupiah(h.usdtBinance || 0)}
+                        </span>
+                        {renderFlow(h.usdtBinanceDepositWd)}
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                        <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                          {formatRupiah(h.stockbit || 0)}
+                        </span>
+                        {renderFlow(h.stockbitDepositWd)}
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                        <span className="font-extrabold text-slate-900 dark:text-white block">
+                          {formatRupiah(h.totalNetWorth || 0)}
+                        </span>
+                      </td>
+                      <td className="py-3 pl-3 pr-1 text-right whitespace-nowrap align-middle">
                         <span
-                          className={`text-[10px] font-bold block ${
-                            isPos
+                          className={`font-bold block ${
+                            h.netProfitMoM === 0
+                              ? 'text-slate-500 dark:text-slate-400'
+                              : profitPos
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
-                          {isPos ? `+${formatRupiah(flow)}` : `-${formatRupiah(Math.abs(flow))}`}
+                          {h.netProfitMoM > 0
+                            ? `+${formatRupiah(h.netProfitMoM)}`
+                            : h.netProfitMoM < 0
+                            ? `-${formatRupiah(Math.abs(h.netProfitMoM))}`
+                            : 'Rp 0'}
                         </span>
-                      );
-                    };
-
-                    const profitPos = (h.netProfitMoM || 0) >= 0;
-
-                    return (
-                      <tr key={h.bulan} className="hover:bg-slate-100/60 dark:hover:bg-white/[0.02] transition-colors">
-                        <td className="py-2.5 pr-3 font-sans font-bold text-xs text-slate-900 dark:text-white whitespace-nowrap">
-                          {h.bulan}
-                        </td>
-                        <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                          <span className="font-bold text-slate-900 dark:text-slate-200 block">
-                            {formatRupiah(h.pluang || 0)}
-                          </span>
-                          {renderFlow(h.pluangDepositWd)}
-                        </td>
-                        <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                          <span className="font-bold text-slate-900 dark:text-slate-200 block">
-                            {formatRupiah(h.valasBca || 0)}
-                          </span>
-                          {renderFlow(h.valasBcaDepositWd)}
-                        </td>
-                        <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                          <span className="font-bold text-slate-900 dark:text-slate-200 block">
-                            {formatRupiah(h.usdtBinance || 0)}
-                          </span>
-                          {renderFlow(h.usdtBinanceDepositWd)}
-                        </td>
-                        <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                          <span className="font-bold text-slate-900 dark:text-slate-200 block">
-                            {formatRupiah(h.stockbit || 0)}
-                          </span>
-                          {renderFlow(h.stockbitDepositWd)}
-                        </td>
-                        <td className="py-2.5 px-2 text-right font-extrabold text-slate-900 dark:text-white whitespace-nowrap">
-                          {formatRupiah(h.totalNetWorth || 0)}
-                        </td>
-                        <td className="py-2.5 pl-2 text-right whitespace-nowrap">
-                          <span
-                            className={`font-bold block ${
-                              h.netProfitMoM === 0
-                                ? 'text-slate-500 dark:text-slate-400'
-                                : profitPos
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {h.netProfitMoM > 0
-                              ? `+${formatRupiah(h.netProfitMoM)}`
-                              : h.netProfitMoM < 0
-                              ? `-${formatRupiah(Math.abs(h.netProfitMoM))}`
-                              : 'Rp 0'}
-                          </span>
-                          <span
-                            className={`text-[10px] block ${
-                              h.pnlPercent === 0
-                                ? 'text-slate-400 dark:text-slate-500'
-                                : h.pnlPercent > 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {h.pnlPercent > 0 ? `+${h.pnlPercent}%` : `${h.pnlPercent || 0}%`}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        <span
+                          className={`text-[11px] font-semibold block mt-0.5 ${
+                            h.pnlPercent === 0
+                              ? 'text-slate-400 dark:text-slate-500'
+                              : h.pnlPercent > 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {h.pnlPercent > 0 ? `+${h.pnlPercent}%` : `${h.pnlPercent || 0}%`}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        )}
-      </GlassContainer>
+        </section>
+      )}
 
       {/* Add Asset Modal (Frosted Glass Minimalism) */}
       {isAddModalOpen && (

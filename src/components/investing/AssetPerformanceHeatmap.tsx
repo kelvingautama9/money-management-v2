@@ -116,7 +116,7 @@ export const AssetPerformanceHeatmap: React.FC<AssetPerformanceHeatmapProps> = (
         <div className="space-y-1">
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <h3 className="text-sm sm:text-base font-extrabold tracking-tight">
-              Sebaran Alokasi & Kinerja Aset
+              Alokasi & Kinerja Aset
             </h3>
             {selectedAssetFilter && (
               <button

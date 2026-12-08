@@ -54,7 +54,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
 
   return (
     <header
-      className={`sticky top-0 z-30 w-full h-11 px-3 sm:px-5 border-b flex items-center justify-between gap-3 transition-colors duration-150 ${headerSurface}`}
+      className={`sticky top-0 z-30 w-full h-11 px-3 sm:px-5 border-b flex items-center justify-between gap-3 transition-colors duration-150 transform-gpu will-change-transform ${headerSurface}`}
     >
       {/* Left: Hamburger Toggle + Clean Active Sheet Text (no container) */}
       <div className="flex items-center gap-2 min-w-0">

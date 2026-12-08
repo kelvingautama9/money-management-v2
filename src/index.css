@@ -151,6 +151,29 @@
   }
 }
 
+/* --- 144Hz HIGH-REFRESH-RATE GPU & CONTENT-VISIBILITY OPTIMIZATION --- */
+main,
+aside,
+header {
+  -webkit-overflow-scrolling: touch;
+  backface-visibility: hidden;
+}
+
+/* Promote sticky headers and scrollable containers to dedicated GPU compositor layers */
+header.sticky,
+.overflow-y-auto,
+.overflow-x-auto {
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* Skip offscreen rendering calculation on long transaction & trading tables to stay under 6.94ms (144Hz) frame budget */
+tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+
 /* Disable decorative AI ambient glows across all themes */
 .ambient-glow-1,
 .ambient-glow-2,

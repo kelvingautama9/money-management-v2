@@ -91,10 +91,10 @@ export const ActiveAssetsSummaryTable: React.FC<ActiveAssetsSummaryTableProps> =
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-2.5 border-b border-current/10">
         <div className="flex items-baseline gap-2.5 flex-wrap">
           <h3 className="text-sm sm:text-base font-extrabold tracking-tight">
-            Ringkasan Aset Portofolio Aktif (Floating)
+            Aset Investasi
           </h3>
           <span className="text-xs font-mono opacity-60">
-            · {activeItems.length} Aset Terbuka
+            · {activeItems.length} Aset
           </span>
         </div>
 
@@ -187,7 +187,7 @@ export const ActiveAssetsSummaryTable: React.FC<ActiveAssetsSummaryTableProps> =
                 colSpan={4}
                 className="pt-3.5 pb-1 pr-4 font-extrabold uppercase tracking-wider text-[11px] opacity-75"
               >
-                Grand Total Nilai Aset Aktif
+                Total Nilai Aset
               </td>
               <td
                 className={`pt-3.5 pb-1 pl-4 text-right font-black text-sm sm:text-base font-mono tabular-nums ${
