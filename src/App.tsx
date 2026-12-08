@@ -2682,15 +2682,25 @@ export default function App() {
                 </div>
               </main>
 
-              {/* Smooth Frosted Glass Bottom Gradient Veil — Soft transition at the bottom edge of mobile/desktop screens without any harsh divider line */}
+              {/* Smooth Frosted Glass Bottom Veil — Matches Header Frosted Glass (bg-slate-200/65 / bg-slate-900/65 + backdrop-blur-md) with smooth top fade & solid 1px bottom anchor so Android OS navigation bar matches the header */}
               <div
                 aria-hidden="true"
-                className={`frosted-bottom-veil fixed bottom-0 left-0 right-0 z-25 pointer-events-none h-9 sm:h-10 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 transition-colors duration-200 ${
+                className={`frosted-bottom-veil fixed bottom-0 left-0 right-0 z-30 pointer-events-none h-10 sm:h-11 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 transition-colors duration-150 ${
                   glassSettings.themeMode === 'dark'
-                    ? 'bg-gradient-to-t from-slate-900/85 via-slate-900/45 to-transparent'
+                    ? 'bg-slate-900/65'
                     : glassSettings.themeMode === 'beige'
-                    ? 'bg-gradient-to-t from-[#eae3d5]/85 via-[#eae3d5]/45 to-transparent'
-                    : 'bg-gradient-to-t from-slate-200/85 via-slate-200/45 to-transparent'
+                    ? 'bg-[#eae3d5]/70'
+                    : 'bg-slate-200/65'
+                }`}
+              />
+              <div
+                aria-hidden="true"
+                className={`fixed bottom-0 left-0 right-0 z-30 pointer-events-none h-[2px] ${
+                  glassSettings.themeMode === 'dark'
+                    ? 'bg-[#0e131f]'
+                    : glassSettings.themeMode === 'beige'
+                    ? 'bg-[#eae3d5]'
+                    : 'bg-[#e4eaf2]'
                 }`}
               />
             </div>

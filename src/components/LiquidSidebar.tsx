@@ -71,13 +71,19 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
 
   useEffect(() => {
     if (isMobileOpen) {
-      const prevOverflow = document.body.style.overflow;
+      const prevBodyOverflow = document.body.style.overflow;
+      const prevHtmlOverflow = document.documentElement.style.overflow;
+      const prevBodyOverscroll = document.body.style.overscrollBehavior;
       document.body.style.overflow = 'hidden';
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overscrollBehavior = 'none';
       if (drawerScrollRef.current) {
         drawerScrollRef.current.scrollTop = 0;
       }
       return () => {
-        document.body.style.overflow = prevOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overscrollBehavior = prevBodyOverscroll;
       };
     }
   }, [isMobileOpen]);
@@ -157,7 +163,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
 
   const renderSidebarContent = (inMobileDrawer: boolean = false) => {
     return (
-      <div className="w-[256px] h-full flex flex-col justify-between select-none shrink-0">
+      <div className="w-[256px] h-full max-h-[100dvh] flex flex-col justify-between select-none shrink-0 overscroll-contain pb-[env(safe-area-inset-bottom)]">
         {/* TOP SECTION: Primary CTA + Month Sync Bar */}
         <div className="p-3 space-y-2.5 border-b border-current/10 shrink-0">
           {inMobileDrawer && (
@@ -261,7 +267,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
         {/* CENTER SECTION: Clean Navigation List (Matching reference sidebar: active item boxed, inactive items clean divider rows) */}
         <div
           ref={inMobileDrawer ? drawerScrollRef : undefined}
-          className="flex-1 overflow-y-auto px-3 py-2.5 divide-y divide-current/10"
+          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-3 py-2.5 divide-y divide-current/10"
         >
           {navItems.map((item) => {
             const isActive = activePage === item.id;
@@ -421,16 +427,16 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
     typeof document !== 'undefined'
       ? createPortal(
           <div
-            className={`lg:hidden fixed inset-0 z-[9999] transition-opacity duration-250 ease-out ${
+            className={`lg:hidden fixed inset-0 z-[9999] overflow-hidden overscroll-none transition-opacity duration-250 ease-out ${
               isMobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
             }`}
           >
             <div
               onClick={onCloseMobile}
-              className="fixed inset-0 bg-black/50"
+              className="fixed inset-0 bg-black/50 touch-none"
             />
             <aside
-              className={`fixed top-0 left-0 bottom-0 w-[256px] max-w-[85vw] h-[100dvh] z-10 border-r shadow-xl transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${sidebarSurface} ${
+              className={`fixed inset-y-0 left-0 w-[256px] max-w-[85vw] h-full min-h-screen z-10 border-r shadow-xl overscroll-none transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] after:content-[''] after:absolute after:top-full after:left-0 after:right-0 after:h-32 after:bg-inherit ${sidebarSurface} ${
                 isMobileOpen ? 'translate-x-0' : '-translate-x-full'
               }`}
             >

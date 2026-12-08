@@ -153,16 +153,13 @@
 
 /* --- 144Hz HIGH-REFRESH-RATE GPU & CONTENT-VISIBILITY OPTIMIZATION --- */
 main,
-aside,
 header {
   -webkit-overflow-scrolling: touch;
   backface-visibility: hidden;
 }
 
-/* Promote sticky headers and scrollable containers to dedicated GPU compositor layers */
-header.sticky,
-.overflow-y-auto,
-.overflow-x-auto {
+/* Promote sticky headers to dedicated GPU compositor layers */
+header.sticky {
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
   backface-visibility: hidden;
@@ -176,8 +173,8 @@ tbody tr {
 
 /* Smooth Frosted Glass Bottom Veil — Progressive blur & gradient without a harsh border cutoff */
 .frosted-bottom-veil {
-  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 18%, rgba(0, 0, 0, 0.72) 55%, rgba(0, 0, 0, 0) 100%);
-  mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 18%, rgba(0, 0, 0, 0.72) 55%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 25%, rgba(0, 0, 0, 0.78) 60%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 25%, rgba(0, 0, 0, 0.78) 60%, rgba(0, 0, 0, 0) 100%);
 }
 
 /* Disable decorative AI ambient glows across all themes */
