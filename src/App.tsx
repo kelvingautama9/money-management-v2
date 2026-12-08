@@ -488,6 +488,18 @@ export default function App() {
     if (dark) {
       document.body.classList.add('dark');
     }
+
+    // Dynamically sync mobile status bar & system bar theme-color to match the frosted glass header
+    const themeColorValue =
+      theme === 'dark' ? '#0e131f' : theme === 'beige' ? '#eae3d5' : '#e4eaf2';
+    let metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (!metaThemeColor) {
+      metaThemeColor = document.createElement('meta');
+      metaThemeColor.setAttribute('name', 'theme-color');
+      document.head.appendChild(metaThemeColor);
+    }
+    metaThemeColor.setAttribute('content', themeColorValue);
+
     try {
       localStorage.setItem('kelvin_financial_theme_mode', theme);
     } catch (e) {}
@@ -2453,7 +2465,7 @@ export default function App() {
               />
 
               {/* Main Content Area */}
-              <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+              <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-5 pt-4 pb-12 space-y-4">
                 {/* Dev Mode Banner with Exit Option */}
                 {(user as any)?.isDevMode && (
                   <div className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-slate-200">
@@ -2669,6 +2681,18 @@ export default function App() {
                   )}
                 </div>
               </main>
+
+              {/* Smooth Frosted Glass Bottom Gradient Veil — Soft transition at the bottom edge of mobile/desktop screens without any harsh divider line */}
+              <div
+                aria-hidden="true"
+                className={`frosted-bottom-veil fixed bottom-0 left-0 right-0 z-25 pointer-events-none h-9 sm:h-10 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 transition-colors duration-200 ${
+                  glassSettings.themeMode === 'dark'
+                    ? 'bg-gradient-to-t from-slate-900/85 via-slate-900/45 to-transparent'
+                    : glassSettings.themeMode === 'beige'
+                    ? 'bg-gradient-to-t from-[#eae3d5]/85 via-[#eae3d5]/45 to-transparent'
+                    : 'bg-gradient-to-t from-slate-200/85 via-slate-200/45 to-transparent'
+                }`}
+              />
             </div>
           </div>
 

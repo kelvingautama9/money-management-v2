@@ -49,13 +49,16 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
 
   const headerSurface =
     theme === 'dark'
-      ? 'bg-slate-900/65 backdrop-blur-md backdrop-saturate-150 border-slate-700/70 text-[#f8fafc]'
-      : 'bg-slate-200/65 backdrop-blur-md backdrop-saturate-150 border-slate-300/75 text-[#0f172a]';
+      ? 'bg-gradient-to-b from-slate-900/80 via-slate-900/65 to-slate-900/45 backdrop-blur-md backdrop-saturate-150 border-slate-700/45 text-[#f8fafc]'
+      : theme === 'beige'
+      ? 'bg-gradient-to-b from-[#eae3d5]/80 via-[#eae3d5]/65 to-[#eae3d5]/45 backdrop-blur-md backdrop-saturate-150 border-[#dfd7c6]/60 text-[#1c1917]'
+      : 'bg-gradient-to-b from-slate-200/80 via-slate-200/65 to-slate-200/45 backdrop-blur-md backdrop-saturate-150 border-slate-300/55 text-[#0f172a]';
 
   return (
     <header
-      className={`sticky top-0 z-30 w-full h-11 px-3 sm:px-5 border-b flex items-center justify-between gap-3 transition-colors duration-150 transform-gpu will-change-transform ${headerSurface}`}
+      className={`sticky top-0 z-30 w-full pt-[env(safe-area-inset-top)] border-b transition-colors duration-150 transform-gpu will-change-transform ${headerSurface}`}
     >
+      <div className="w-full h-11 px-3 sm:px-5 flex items-center justify-between gap-3">
       {/* Left: Hamburger Toggle + Clean Active Sheet Text (no container) */}
       <div className="flex items-center gap-2 min-w-0">
         <button
@@ -118,6 +121,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
           <Plus className="w-3.5 h-3.5 text-white" />
           <span>{isInvestingPage ? 'Posisi' : 'Catat'}</span>
         </button>
+      </div>
       </div>
     </header>
   );
