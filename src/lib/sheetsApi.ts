@@ -897,10 +897,13 @@ export function parseSheetGridData(
       }
 
       // Check Emergency Fund: catches "Dana Darurat (SEABANK)", "Dana Darurat (Blu BCA)", or any bank in parentheses
+      // Exclude "Target Dana Darurat (6x2Juta)" so it does not overwrite current balance or accountName
       if (
-        cellTextLower.startsWith('dana darurat (') ||
-        cellTextLower.includes('dana darurat (') ||
-        cellTextLower.includes('dana darurat saat ini')
+        !cellTextLower.includes('target') &&
+        !cellTextLower.includes('kekurangan') &&
+        (cellTextLower.startsWith('dana darurat (') ||
+          cellTextLower.includes('dana darurat (') ||
+          cellTextLower.includes('dana darurat saat ini'))
       ) {
         const nextVal = row[c + 1] ?? row[c + 2];
         const num = parseCurrencyToNumber(nextVal);
@@ -939,11 +942,29 @@ export function parseSheetGridData(
         summary.emergencyFund = {
           ...(summary.emergencyFund || { current: 0, target: 12000000, kekurangan: 0, persentase: 0 }),
           ...(kekuranganVal !== undefined ? { kekurangan: kekuranganVal } : {}),
-          ...(pctVal !== undefined ? { persentase: pctVal } : {})
+          ...(pctVal !== undefined && pctVal > 0 ? { persentase: pctVal } : {})
         };
       }
     }
   });
+
+  // Reconcile Emergency Fund if gviz/tq stripped the text progress bar cell (e.g. "████ 43%") in numeric column J
+  if (summary.emergencyFund) {
+    const efTarget = summary.emergencyFund.target || 12000000;
+    const efKekurangan = summary.emergencyFund.kekurangan;
+    if (
+      (summary.emergencyFund.current === undefined ||
+        (summary.emergencyFund.current === efTarget && efKekurangan !== undefined && efKekurangan !== 0)) &&
+      efKekurangan !== undefined &&
+      efKekurangan !== 0
+    ) {
+      summary.emergencyFund.current = Math.max(0, efTarget - Math.abs(efKekurangan));
+    }
+    const efCurrent = summary.emergencyFund.current || 0;
+    if (!summary.emergencyFund.persentase || (summary.emergencyFund.persentase >= 100 && efCurrent < efTarget)) {
+      summary.emergencyFund.persentase = efTarget > 0 ? Math.round((efCurrent / efTarget) * 100) : 0;
+    }
+  }
 
   // --- Self-Auditing & Component Reconciliation ---
   // 1. Compute pure Income & Expense from transactions (excluding Saldo Bulan Lalu and Transfer Internal)

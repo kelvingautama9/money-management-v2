@@ -745,27 +745,6 @@ export default function App() {
         persentase: 0
       };
     }
-    if (activeSummary?.emergencyFund && activeSummary.emergencyFund.current !== undefined) {
-      const curr = activeSummary.emergencyFund.current;
-      const tgt = activeSummary.emergencyFund.target || 12000000;
-      const kekurangan =
-        activeSummary.emergencyFund.kekurangan !== undefined
-          ? activeSummary.emergencyFund.kekurangan
-          : curr - tgt;
-      const persentase =
-        activeSummary.emergencyFund.persentase !== undefined && activeSummary.emergencyFund.persentase > 0
-          ? activeSummary.emergencyFund.persentase
-          : tgt > 0
-          ? Number(((curr / tgt) * 100).toFixed(1))
-          : 0;
-      return {
-        current: curr,
-        target: tgt,
-        kekurangan,
-        persentase,
-        accountName: activeSummary.emergencyFund.accountName || 'Seabank'
-      };
-    }
     const efAcc =
       accounts.find((a) => a.nama.toLowerCase().includes('seabank')) ||
       accounts.find(
@@ -774,13 +753,60 @@ export default function App() {
           a.nama.toLowerCase().includes('dana darurat')
       );
     const efSavings = efAcc ? Math.max(0, efAcc.totalSaldo) : 0;
+
+    if (activeSummary?.emergencyFund && activeSummary.emergencyFund.current !== undefined) {
+      const tgt = activeSummary.emergencyFund.target || 12000000;
+      const rawKekurangan = activeSummary.emergencyFund.kekurangan;
+      const rawAccountName = (activeSummary.emergencyFund.accountName || '').trim();
+      const isPollutedByTargetLabel =
+        /\d+\s*x\s*\d+/i.test(rawAccountName) || rawAccountName.toLowerCase().includes('juta');
+
+      let curr = activeSummary.emergencyFund.current;
+      // Repair previously cached state where "Target Dana Darurat (6x2Juta)" overwrote current = target
+      if (
+        (curr === tgt || isPollutedByTargetLabel) &&
+        rawKekurangan !== undefined &&
+        rawKekurangan !== 0
+      ) {
+        curr = Math.max(0, tgt - Math.abs(rawKekurangan));
+      } else if (curr === tgt && isPollutedByTargetLabel && efSavings > 0 && efSavings < tgt) {
+        curr = efSavings;
+      }
+
+      const kekurangan =
+        rawKekurangan !== undefined && rawKekurangan !== 0
+          ? rawKekurangan
+          : curr - tgt;
+
+      const rawPct = activeSummary.emergencyFund.persentase;
+      const persentase =
+        rawPct !== undefined && rawPct > 0 && !(rawPct >= 100 && curr < tgt)
+          ? rawPct
+          : tgt > 0
+          ? Math.round((curr / tgt) * 100)
+          : 0;
+
+      const cleanAccountName =
+        rawAccountName && !isPollutedByTargetLabel
+          ? rawAccountName
+          : efAcc?.nama || 'SEABANK';
+
+      return {
+        current: curr,
+        target: tgt,
+        kekurangan,
+        persentase,
+        accountName: cleanAccountName
+      };
+    }
+
     const target = 12000000;
     return {
       current: efSavings,
       target,
       kekurangan: efSavings - target,
-      persentase: target > 0 ? Number(((efSavings / target) * 100).toFixed(1)) : 0,
-      accountName: efAcc?.nama || 'Seabank'
+      persentase: target > 0 ? Math.round((efSavings / target) * 100) : 0,
+      accountName: efAcc?.nama || 'SEABANK'
     };
   }, [activeSummary, accounts, isZeroState]);
 
