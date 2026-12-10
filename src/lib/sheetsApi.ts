@@ -573,21 +573,50 @@ export function parseSheetGridData(
     }
 
     // Section D: Read active Multi-Broker Investment History table rows (H31:S45)
+    // Auto-detect history section start if not yet active (handles gviz/tq stripping string headers in numeric columns I..S)
+    if (!readingHistorySection) {
+      const monthNamesList = [
+        'januari',
+        'februari',
+        'maret',
+        'april',
+        'mei',
+        'juni',
+        'juli',
+        'agustus',
+        'september',
+        'oktober',
+        'november',
+        'desember'
+      ];
+      for (let hc = 5; hc < Math.min(row.length, 12); hc++) {
+        const cellLower = (row[hc] || '').toString().trim().toLowerCase();
+        if (monthNamesList.includes(cellLower)) {
+          const nextRowCell = (rows[rowIndex + 1]?.[hc] || '').toString().trim().toLowerCase();
+          const prevRowCell = (rows[rowIndex - 1]?.[hc] || '').toString().trim().toLowerCase();
+          if (monthNamesList.includes(nextRowCell) || monthNamesList.includes(prevRowCell) || prevRowCell === 'date') {
+            readingHistorySection = true;
+            historyColIndex = hc;
+            break;
+          }
+        }
+      }
+    }
+
     if (readingHistorySection && historyColIndex >= 0) {
       const dateCell = (row[historyColIndex] || '').toString().trim();
       const dateLower = dateCell.toLowerCase();
 
-      // Check if this row is the footer row containing "Total Profit (2026)"
+      // Check if this row is the footer row containing "Total Profit (2026)" or "Note :"
+      // (Note: gviz/tq strips "Total Profit (2026) >" in numeric Col P, leaving "Note : ..." in string Col H and numbers in Col R & S)
       const hasTotalProfitLabel = row.some((cell) =>
         String(cell || '').toLowerCase().includes('total profit')
       );
-      if (hasTotalProfitLabel) {
+      if (hasTotalProfitLabel || dateLower.startsWith('note') || dateLower.startsWith('total')) {
         const tpVal = parseCurrencyToNumber(row[historyColIndex + 10]);
         const tpPct = parsePercentageCell(row[historyColIndex + 11]);
         if (tpVal !== 0) summary.totalProfit2026 = tpVal;
         if (tpPct !== 0) summary.totalProfit2026Pct = tpPct;
-        readingHistorySection = false;
-      } else if (dateLower.startsWith('note') || dateLower.startsWith('total')) {
         readingHistorySection = false;
       } else if (
         dateCell &&
@@ -834,15 +863,37 @@ export function parseSheetGridData(
       }
 
       // Check Multi-Broker Investment History table header (H31:S45)
-      if (
-        cellTextLower === 'date' &&
-        row.some((cell) => {
+      if (cellTextLower === 'date') {
+        const hasBrokerHeader = row.some((cell) => {
           const s = String(cell || '').toLowerCase();
           return s.includes('pluang') || s.includes('net worth') || s.includes('valas');
-        })
-      ) {
-        readingHistorySection = true;
-        historyColIndex = c;
+        });
+        const monthSet = new Set([
+          'januari',
+          'februari',
+          'maret',
+          'april',
+          'mei',
+          'juni',
+          'juli',
+          'agustus',
+          'september',
+          'oktober',
+          'november',
+          'desember'
+        ]);
+        let hasUpcomingMonthInCol = false;
+        for (let look = 1; look <= 5; look++) {
+          const candidate = (rows[rowIndex + look]?.[c] || '').toString().trim().toLowerCase();
+          if (monthSet.has(candidate)) {
+            hasUpcomingMonthInCol = true;
+            break;
+          }
+        }
+        if (hasBrokerHeader || hasUpcomingMonthInCol) {
+          readingHistorySection = true;
+          historyColIndex = c;
+        }
       }
 
       // Check Emergency Fund: catches "Dana Darurat (SEABANK)", "Dana Darurat (Blu BCA)", or any bank in parentheses

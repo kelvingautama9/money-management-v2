@@ -94,6 +94,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
   // Edit & Delete Modals
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [editNominalStr, setEditNominalStr] = useState<string>('');
   const [editError, setEditError] = useState<string | null>(null);
   const [deletingTx, setDeletingTx] = useState<Transaction | null>(null);
 
@@ -286,14 +287,25 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTx || !onEditTransaction) return;
+    const parsedJumlah = parseFloat(editNominalStr.replace(/[^0-9.-]/g, ''));
+    if (editNominalStr.trim() === '' || isNaN(parsedJumlah) || parsedJumlah < 0) {
+      triggerHaptic('warning');
+      setEditError('Mohon masukkan nominal transaksi yang valid.');
+      return;
+    }
     try {
       setIsSubmitting(true);
       setEditError(null);
       setErrorMessage(null);
-      await onEditTransaction(editingTx);
+      const updatedTx: Transaction = {
+        ...editingTx,
+        jumlah: parsedJumlah
+      };
+      await onEditTransaction(updatedTx);
       triggerHaptic('success');
       setEditingTx(null);
-      setSuccessMessage(`Transaksi "${editingTx.catatan || editingTx.kategori}" berhasil diperbarui di Google Sheet!`);
+      setEditNominalStr('');
+      setSuccessMessage(`Transaksi "${updatedTx.catatan || updatedTx.kategori}" berhasil diperbarui di Google Sheet!`);
       setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
       triggerHaptic('error');
@@ -688,6 +700,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                             triggerHaptic('light');
                             setEditError(null);
                             setEditingTx(tx);
+                            setEditNominalStr(tx.jumlah !== undefined && tx.jumlah !== null ? String(tx.jumlah) : '');
                           }}
                           className="p-1.5 rounded-lg hover:bg-current/10 text-slate-400 hover:text-current transition cursor-pointer"
                           title="Edit transaksi"
@@ -922,7 +935,8 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                       placeholder="0"
                       value={nominal}
                       onChange={(e) => {
-                        setNominal(e.target.value);
+                        const cleaned = e.target.value.replace(/^0+(?=\d)/, '');
+                        setNominal(cleaned);
                         setWizardError(null);
                       }}
                       onKeyDown={(e) => {
@@ -1095,8 +1109,14 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                 <input
                   type="number"
                   required
-                  value={editingTx.jumlah}
-                  onChange={(e) => setEditingTx({ ...editingTx, jumlah: parseFloat(e.target.value) || 0 })}
+                  placeholder="0"
+                  value={editNominalStr}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    const cleaned = raw.replace(/^0+(?=\d)/, '');
+                    setEditNominalStr(cleaned);
+                    setEditingTx({ ...editingTx, jumlah: parseFloat(cleaned) || 0 });
+                  }}
                   className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
                 />
               </div>

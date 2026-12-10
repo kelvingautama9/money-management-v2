@@ -841,30 +841,230 @@ export default function App() {
     return `${sheetName} 2026`;
   }, [sheetName]);
 
-  // Effective Investment History (Prefers Google Sheet H31:S45 table when parsed)
+  // Effective Investment History (Synchronized across H31:S45 and all monthly tab summaries up to the active selected tab)
   const effectiveHistory: InvestmentHistory[] = useMemo(() => {
     if (isZeroState) return [];
-    if (activeSummary?.investmentHistory && activeSummary.investmentHistory.length > 0) {
-      return activeSummary.investmentHistory;
+
+    const monthOrderMap: Record<string, number> = {
+      januari: 1, jan: 1,
+      februari: 2, feb: 2,
+      maret: 3, mar: 3,
+      april: 4, apr: 4,
+      mei: 5, may: 5,
+      juni: 6, jun: 6,
+      juli: 7, jul: 7,
+      agustus: 8, agu: 8, ags: 8, aug: 8,
+      september: 9, sep: 9, sept: 9,
+      oktober: 10, okt: 10, oct: 10,
+      november: 11, nov: 11,
+      desember: 12, des: 12, dec: 12
+    };
+    const canonicalNames = [
+      '',
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember'
+    ];
+    const getMonthIdx = (rawName: string): number => {
+      const clean = (rawName || '').toLowerCase().replace(/[^a-z]/g, '');
+      if (!clean) return 99;
+      for (const [k, v] of Object.entries(monthOrderMap)) {
+        if (clean === k || clean.startsWith(k)) return v;
+      }
+      return 99;
+    };
+
+    const selectedMonthIdx = getMonthIdx(sheetName);
+    const monthMap = new Map<number, InvestmentHistory & { _synthesized?: boolean }>();
+
+    const mergeRecord = (rec: InvestmentHistory) => {
+      const mIdx = getMonthIdx(rec.bulan);
+      if (mIdx < 1 || mIdx > 12) return;
+      const existing = monthMap.get(mIdx);
+      const recHasBrokerDetail =
+        (rec.pluang || 0) !== 0 ||
+        (rec.valasBca || 0) !== 0 ||
+        (rec.usdtBinance || 0) !== 0 ||
+        (rec.stockbit || 0) !== 0 ||
+        (rec.pluangDepositWd || 0) !== 0 ||
+        (rec.valasBcaDepositWd || 0) !== 0 ||
+        (rec.usdtBinanceDepositWd || 0) !== 0 ||
+        (rec.stockbitDepositWd || 0) !== 0;
+
+      if (!existing) {
+        monthMap.set(mIdx, {
+          ...rec,
+          bulan: canonicalNames[mIdx] || rec.bulan
+        });
+        return;
+      }
+
+      const existingNet = Number(existing.totalNetWorth) || 0;
+      const recNet = Number(rec.totalNetWorth) || 0;
+      const existingHasBrokerDetail =
+        (existing.pluang || 0) !== 0 ||
+        (existing.valasBca || 0) !== 0 ||
+        (existing.usdtBinance || 0) !== 0 ||
+        (existing.stockbit || 0) !== 0 ||
+        (existing.pluangDepositWd || 0) !== 0 ||
+        (existing.valasBcaDepositWd || 0) !== 0 ||
+        (existing.usdtBinanceDepositWd || 0) !== 0 ||
+        (existing.stockbitDepositWd || 0) !== 0;
+
+      if (recNet > 0 && (existingNet === 0 || recHasBrokerDetail || existing._synthesized)) {
+        monthMap.set(mIdx, {
+          ...rec,
+          bulan: canonicalNames[mIdx] || rec.bulan,
+          _synthesized: false
+        });
+      } else if (existingNet === 0 && recHasBrokerDetail && !existingHasBrokerDetail) {
+        monthMap.set(mIdx, {
+          ...rec,
+          bulan: canonicalNames[mIdx] || rec.bulan,
+          _synthesized: false
+        });
+      }
+    };
+
+    // 1. Seed from fallback history, then all cached sheetSummaries, then activeSummary
+    if (Array.isArray(history)) {
+      history.forEach(mergeRecord);
     }
     for (const sum of Object.values(sheetSummaries)) {
-      if (sum?.investmentHistory && sum.investmentHistory.length > 0) {
-        return sum.investmentHistory;
+      if (sum?.investmentHistory && Array.isArray(sum.investmentHistory)) {
+        sum.investmentHistory.forEach(mergeRecord);
       }
     }
-    return history;
-  }, [activeSummary, sheetSummaries, history, isZeroState]);
+    if (activeSummary?.investmentHistory && Array.isArray(activeSummary.investmentHistory)) {
+      activeSummary.investmentHistory.forEach(mergeRecord);
+    }
 
-  // Pure Organic Investment Realized Profit 2026 (From Google Sheet Row 45 or closed months in history)
+    // 2. Reconcile with monthly tab summaries (e.g. SEPTEMBER..DESEMBER tabs in sheetSummaries)
+    // so unclosed rows in H31:S45 (where totalNetWorth is 0) or tabs not yet merged in H31:S45 have their real portfolio Net Worth
+    const candidateTabs = Array.from(
+      new Set([...(availableSheets || []), ...Object.keys(sheetSummaries || {}), sheetName])
+    );
+    candidateTabs.forEach((tab) => {
+      const mIdx = getMonthIdx(tab);
+      if (mIdx < 1 || mIdx > 12) return;
+      const sum =
+        sheetSummaries?.[tab] ||
+        sheetSummaries?.[tab.toUpperCase()] ||
+        sheetSummaries?.[tab.toLowerCase()];
+      const isCurrentTab = mIdx === selectedMonthIdx;
+      let tabInvest = 0;
+      if (sum) {
+        tabInvest =
+          Number(sum.totalInvestment) ||
+          Number(sum.accountBalances?.['Investasi']) ||
+          Number(sum.accountBalances?.['investasi']) ||
+          0;
+      }
+      if (tabInvest === 0 && isCurrentTab && totalInvestment > 0) {
+        tabInvest = totalInvestment;
+      }
+
+      if (tabInvest > 0) {
+        const existing = monthMap.get(mIdx);
+        if (!existing) {
+          if (!sum || sum.hasRealActivity !== false) {
+            monthMap.set(mIdx, {
+              bulan: canonicalNames[mIdx],
+              pluang: 0,
+              pluangDepositWd: 0,
+              valasBca: 0,
+              valasBcaDepositWd: 0,
+              usdtBinance: 0,
+              usdtBinanceDepositWd: 0,
+              stockbit: 0,
+              stockbitDepositWd: 0,
+              totalNetWorth: tabInvest,
+              netProfitMoM: 0,
+              pnlPercent: 0,
+              dca: 0,
+              isClosed: !isCurrentTab,
+              _synthesized: true
+            });
+          }
+        } else if ((Number(existing.totalNetWorth) || 0) === 0) {
+          monthMap.set(mIdx, {
+            ...existing,
+            totalNetWorth: tabInvest
+          });
+        }
+      }
+    });
+
+    // 3. Sort chronologically (Januari..Desember) and resolve carry-forward / synthesized MoM metrics
+    const sortedEntries = Array.from(monthMap.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([mIdx, item]) => ({ mIdx, item }));
+
+    let runningPrevNetWorth = 0;
+    const reconciledList: Array<{ mIdx: number; record: InvestmentHistory }> = sortedEntries.map(
+      ({ mIdx, item }) => {
+        let netWorth = Number(item.totalNetWorth) || 0;
+        const dca = Number(item.dca) || 0;
+        if (netWorth === 0 && runningPrevNetWorth > 0) {
+          netWorth = runningPrevNetWorth + dca;
+        }
+        let netProfitMoM = Number(item.netProfitMoM) || 0;
+        let pnlPercent = Number(item.pnlPercent) || 0;
+        if (item._synthesized && runningPrevNetWorth > 0 && netProfitMoM === 0 && item.isClosed) {
+          netProfitMoM = netWorth - runningPrevNetWorth - dca;
+          pnlPercent = Number(((netProfitMoM / runningPrevNetWorth) * 100).toFixed(2));
+        }
+        if (netWorth > 0) {
+          runningPrevNetWorth = netWorth;
+        }
+        const { _synthesized, ...cleanRecord } = item;
+        return {
+          mIdx,
+          record: {
+            ...cleanRecord,
+            totalNetWorth: netWorth,
+            netProfitMoM,
+            pnlPercent
+          }
+        };
+      }
+    );
+
+    // 4. Slice up to the currently selected month tab (e.g. DESEMBER -> April..Desember, AGUSTUS -> April..Agustus)
+    if (selectedMonthIdx >= 1 && selectedMonthIdx <= 12) {
+      const upToSelected = reconciledList
+        .filter((entry) => entry.mIdx <= selectedMonthIdx)
+        .map((entry) => entry.record);
+      if (upToSelected.length > 0) {
+        return upToSelected;
+      }
+    }
+
+    return reconciledList.map((entry) => entry.record);
+  }, [activeSummary, sheetSummaries, availableSheets, sheetName, totalInvestment, history, isZeroState]);
+
+  // Pure Organic Investment Realized Profit 2026 (Synchronized with effectiveHistory up to the active selected tab)
   const totalProfit2026 = useMemo(() => {
     if (isZeroState) return 0;
-    if (activeSummary?.totalProfit2026 !== undefined && activeSummary.totalProfit2026 !== 0) {
-      return activeSummary.totalProfit2026;
-    }
     const closedMonthsProfit = effectiveHistory
       .filter((h) => !h.bulan.toLowerCase().includes('est') && h.netProfitMoM !== undefined)
       .reduce((sum, h) => sum + (h.netProfitMoM || 0), 0);
-    return closedMonthsProfit;
+    if (closedMonthsProfit !== 0) {
+      return closedMonthsProfit;
+    }
+    if (activeSummary?.totalProfit2026 !== undefined && activeSummary.totalProfit2026 !== 0) {
+      return activeSummary.totalProfit2026;
+    }
+    return 0;
   }, [activeSummary, effectiveHistory, isZeroState]);
 
   // Jenis Spending & Sumber Wallet Breakdown (100% identical to Google Sheet table L7:O12)

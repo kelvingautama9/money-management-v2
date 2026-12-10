@@ -154,16 +154,50 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
 
   const chartData = useMemo(() => {
     if (!hasSheetData) return [];
+    const SHORT_MONTH_MAP: Record<string, string> = {
+      januari: 'Jan',
+      februari: 'Feb',
+      maret: 'Mar',
+      april: 'Apr',
+      mei: 'Mei',
+      juni: 'Jun',
+      juli: 'Jul',
+      agustus: 'Ags',
+      september: 'Sep',
+      oktober: 'Okt',
+      november: 'Nov',
+      desember: 'Des'
+    };
     return history.map((h) => {
+      const cleanMonth = h.bulan.toLowerCase().replace(/[^a-z]/g, '');
       const isSelectedMonth =
-        h.bulan.toLowerCase().replace(/[^a-z]/g, '') === currentSheetName.toLowerCase().replace(/[^a-z]/g, '') ||
-        currentSheetName.toLowerCase().includes(h.bulan.toLowerCase().replace(/[^a-z]/g, ''));
-      const isPending = !h.isClosed && h.bulan.toLowerCase().includes('september');
+        cleanMonth === currentSheetName.toLowerCase().replace(/[^a-z]/g, '') ||
+        currentSheetName.toLowerCase().includes(cleanMonth);
+      const isPending = !h.isClosed && (h.netProfitMoM || 0) === 0;
+      const resolvedNetWorth =
+        h.totalNetWorth > 0
+          ? h.totalNetWorth
+          : isSelectedMonth && totalCurrentInvestment > 0
+          ? totalCurrentInvestment
+          : 0;
+      const resolvedProfit =
+        (h.netProfitMoM || 0) !== 0 || h.isClosed
+          ? h.netProfitMoM
+          : isSelectedMonth && !isPendingValuation
+          ? pureProfit
+          : 0;
+      const resolvedPnl =
+        (h.pnlPercent || 0) !== 0 || h.isClosed
+          ? h.pnlPercent
+          : isSelectedMonth && !isPendingValuation
+          ? purePnl
+          : 0;
       return {
         bulan: h.bulan,
-        netWorth: isSelectedMonth && totalCurrentInvestment > 0 ? totalCurrentInvestment : h.totalNetWorth,
-        profit: isSelectedMonth ? (isPendingValuation ? 0 : pureProfit) : h.netProfitMoM,
-        pnl: isSelectedMonth ? (isPendingValuation ? 0 : purePnl) : h.pnlPercent,
+        shortBulan: history.length > 6 ? (SHORT_MONTH_MAP[cleanMonth] || h.bulan.slice(0, 3)) : h.bulan,
+        netWorth: resolvedNetWorth,
+        profit: resolvedProfit,
+        pnl: resolvedPnl,
         isPending
       };
     });
@@ -526,7 +560,14 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                       <stop offset="95%" stopColor="#38bdf8" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="bulan" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={{ stroke: '#cbd5e1', strokeOpacity: 0.4 }} />
+                  <XAxis
+                    dataKey="shortBulan"
+                    interval={0}
+                    stroke="#94a3b8"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={{ stroke: '#cbd5e1', strokeOpacity: 0.4 }}
+                  />
                   <YAxis
                     width={42}
                     stroke="#94a3b8"
