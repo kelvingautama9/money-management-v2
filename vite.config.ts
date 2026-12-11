@@ -25,8 +25,8 @@ export default defineConfig(() => {
           short_name: 'FinTracker',
           description:
             'Financial dashboard with real-time Google Sheets synchronization, budgeting, emergency fund, and investment tracking.',
-          theme_color: '#e8edf3',
-          background_color: '#e8edf3',
+          theme_color: '#f8fafc',
+          background_color: '#f8fafc',
           display: 'standalone',
           orientation: 'portrait',
           scope: '/',

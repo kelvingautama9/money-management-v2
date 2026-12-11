@@ -500,7 +500,7 @@ export default function App() {
     metaColorScheme.setAttribute('content', dark ? 'dark' : 'light');
 
     const themeColorValue =
-      theme === 'dark' ? '#0d1423' : theme === 'beige' ? '#ede7da' : '#e8edf3';
+      theme === 'dark' ? '#090d16' : theme === 'beige' ? '#f4efe6' : '#f8fafc';
     let metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (!metaThemeColor) {
       metaThemeColor = document.createElement('meta');
@@ -2700,7 +2700,7 @@ export default function App() {
               />
 
               {/* Main Content Area */}
-              <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-5 pt-4 pb-12 space-y-4">
+              <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-5 pt-4 pb-16 space-y-4">
                 {/* Dev Mode Banner with Exit Option */}
                 {(user as any)?.isDevMode && (
                   <div className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-slate-200">
@@ -2917,26 +2917,32 @@ export default function App() {
                 </div>
               </main>
 
-              {/* Smooth Frosted Grey Bottom Transition + 8px Opaque Anchor — Blends seamlessly into the visible Android navigation bar in the exact header grey (#e8edf3) */}
+              {/* Smooth Progressive Bottom Blur + Gradient Veil — Mirrors the top status bar gradient so scrolled content fades smoothly into the visible Android navigation bar */}
               <div
                 aria-hidden="true"
-                className={`frosted-bottom-veil fixed bottom-2 left-0 right-0 z-30 pointer-events-none h-5 backdrop-blur-sm backdrop-saturate-150 transition-colors duration-150 ${
-                  glassSettings.themeMode === 'dark'
-                    ? 'bg-[#0d1423]/90'
-                    : glassSettings.themeMode === 'beige'
-                    ? 'bg-[#ede7da]/90'
-                    : 'bg-[#e8edf3]/90'
-                }`}
+                className="frosted-bottom-veil fixed bottom-0 left-0 right-0 z-30 pointer-events-none h-14 sm:h-16"
+              />
+              <div
+                aria-hidden="true"
+                style={{
+                  background:
+                    glassSettings.themeMode === 'dark'
+                      ? 'linear-gradient(to top, rgba(9, 13, 22, 0.98) 0%, rgba(9, 13, 22, 0.86) 36%, rgba(9, 13, 22, 0.42) 72%, rgba(9, 13, 22, 0) 100%)'
+                      : glassSettings.themeMode === 'beige'
+                      ? 'linear-gradient(to top, rgba(244, 239, 230, 0.98) 0%, rgba(244, 239, 230, 0.86) 36%, rgba(244, 239, 230, 0.42) 72%, rgba(244, 239, 230, 0) 100%)'
+                      : 'linear-gradient(to top, rgba(248, 250, 252, 0.98) 0%, rgba(248, 250, 252, 0.86) 36%, rgba(248, 250, 252, 0.42) 72%, rgba(248, 250, 252, 0) 100%)'
+                }}
+                className="fixed bottom-0 left-0 right-0 z-30 pointer-events-none h-14 sm:h-16 transition-colors duration-150"
               />
               <div
                 aria-hidden="true"
                 style={{
                   backgroundColor:
                     glassSettings.themeMode === 'dark'
-                      ? '#0d1423'
+                      ? '#090d16'
                       : glassSettings.themeMode === 'beige'
-                      ? '#ede7da'
-                      : '#e8edf3'
+                      ? '#f4efe6'
+                      : '#f8fafc'
                 }}
                 className="fixed bottom-0 left-0 right-0 z-30 h-2 transition-colors duration-150"
               />
