@@ -491,6 +491,14 @@ export default function App() {
 
     // Dynamically sync mobile status bar & system navigation bar color to match the frosted glass header
     root.style.colorScheme = dark ? 'dark' : 'light';
+    let metaColorScheme = document.querySelector('meta[name="color-scheme"]');
+    if (!metaColorScheme) {
+      metaColorScheme = document.createElement('meta');
+      metaColorScheme.setAttribute('name', 'color-scheme');
+      document.head.appendChild(metaColorScheme);
+    }
+    metaColorScheme.setAttribute('content', dark ? 'dark' : 'light');
+
     const themeColorValue =
       theme === 'dark' ? '#0d1423' : theme === 'beige' ? '#ede7da' : '#e8edf3';
     let metaThemeColor = document.querySelector('meta[name="theme-color"]');
@@ -2909,10 +2917,10 @@ export default function App() {
                 </div>
               </main>
 
-              {/* Subtle Frosted Glass Bottom Transition + Opaque Bottom Anchor — Blends cleanly into the visible Android navigation bar in the exact header grey (#e8edf3) without washing out bottom cards */}
+              {/* Smooth Frosted Grey Bottom Transition + 8px Opaque Anchor — Blends seamlessly into the visible Android navigation bar in the exact header grey (#e8edf3) */}
               <div
                 aria-hidden="true"
-                className={`frosted-bottom-veil fixed bottom-0 left-0 right-0 z-30 pointer-events-none h-6 sm:h-7 backdrop-blur-sm backdrop-saturate-150 transition-colors duration-150 ${
+                className={`frosted-bottom-veil fixed bottom-2 left-0 right-0 z-30 pointer-events-none h-5 backdrop-blur-sm backdrop-saturate-150 transition-colors duration-150 ${
                   glassSettings.themeMode === 'dark'
                     ? 'bg-[#0d1423]/90'
                     : glassSettings.themeMode === 'beige'
@@ -2930,7 +2938,7 @@ export default function App() {
                       ? '#ede7da'
                       : '#e8edf3'
                 }}
-                className="fixed bottom-0 left-0 right-0 z-30 h-[4px] transition-colors duration-150"
+                className="fixed bottom-0 left-0 right-0 z-30 h-2 transition-colors duration-150"
               />
             </div>
           </div>

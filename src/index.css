@@ -57,7 +57,7 @@
 }
 
 .theme-beige {
-  --bg-canvas: #f5f0e6;
+  --bg-canvas: #ede7da;
   --bg-card: #ffffff;
   --bg-subcard: #faf7f2;
   --border-card: #dfd7c6;
@@ -65,12 +65,12 @@
   --text-primary: #1c1917;
   --text-secondary: #4b463f;
   --text-muted: #78716c;
-  background-color: #f5f0e6 !important;
+  background-color: #ede7da !important;
   color: #1c1917 !important;
 }
 
 .theme-light {
-  --bg-canvas: #eef2f6;
+  --bg-canvas: #e8edf3;
   --bg-card: #ffffff;
   --bg-subcard: #f8fafc;
   --border-card: #cbd5e1;
@@ -78,7 +78,7 @@
   --text-primary: #0f172a;
   --text-secondary: #334155;
   --text-muted: #64748b;
-  background-color: #eef2f6 !important;
+  background-color: #e8edf3 !important;
   color: #0f172a !important;
 }
 
@@ -217,13 +217,13 @@ tbody tr {
 /* --- HIGH CONTRAST TYPOGRAPHY & SURFACE RULES --- */
 .theme-beige body,
 .theme-beige #root {
-  background-color: #f5f0e6 !important;
+  background-color: #ede7da !important;
   color: #1c1917 !important;
 }
 
 .theme-light body,
 .theme-light #root {
-  background-color: #eef2f6 !important;
+  background-color: #e8edf3 !important;
   color: #0f172a !important;
 }
 
@@ -231,7 +231,7 @@ tbody tr {
 .theme-dark #root,
 .dark body,
 .dark #root {
-  background-color: #0b0e14 !important;
+  background-color: #0d1423 !important;
   color: #f8fafc !important;
 }
 
