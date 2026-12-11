@@ -109,12 +109,12 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             <feDisplacementMap
               in="softBg"
               in2="dispMap"
-              scale="22"
+              scale="24"
               xChannelSelector="R"
               yChannelSelector="G"
               result="refracted"
             />
-            <feColorMatrix in="refracted" type="saturate" values="1.5" />
+            <feColorMatrix in="refracted" type="saturate" values="1.75" />
           </filter>
         </defs>
       </svg>
@@ -196,11 +196,12 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             title={isInvestingPage ? 'Tambah Posisi Baru' : 'Catat Mutasi Baru'}
             aria-label={isInvestingPage ? 'Tambah Posisi Baru' : 'Catat Mutasi Baru'}
           >
+            <span aria-hidden="true" className="liquid-glass-rim" />
             <Plus
               className={`relative z-10 drop-shadow-[0_1px_1px_rgba(255,255,255,0.45)] dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] ${
                 isInvestingPage ? 'w-3.5 h-3.5' : 'w-[19px] h-[19px]'
               }`}
-              strokeWidth={2.5}
+              strokeWidth={2.25}
             />
             {isInvestingPage && <span className="relative z-10">Posisi</span>}
           </button>
