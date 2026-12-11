@@ -550,52 +550,48 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
           )}
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+        {/* Filter & Search Bar: 1 Horizontal Row on Mobile & Desktop */}
+        <div className="flex items-center gap-1.5 sm:gap-2 w-full flex-nowrap">
           {/* Search */}
-          <div className="sm:col-span-2 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Cari keterangan, kategori, atau akun..."
+              placeholder="Cari..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl text-xs liquid-glass-input"
+              className="w-full h-9 pl-7 sm:pl-9 pr-2.5 sm:pr-3 rounded-xl text-xs liquid-glass-input outline-none"
             />
           </div>
 
           {/* Filter Tipe */}
-          <div>
-            <FrostedGlassSelect
-              value={filterType}
-              isDark={isDark}
-              onChange={(val) => setFilterType(val)}
-              className="w-full px-3 py-2 rounded-xl text-xs"
-            >
-              <option value="all">Semua Tipe</option>
-              <option value="Expense">Pengeluaran</option>
-              <option value="Income">Pemasukan</option>
-              <option value="Transfer Keluar">Transfer Keluar</option>
-              <option value="Transfer Masuk">Transfer Masuk</option>
-            </FrostedGlassSelect>
-          </div>
+          <FrostedGlassSelect
+            value={filterType}
+            isDark={isDark}
+            onChange={(val) => setFilterType(val)}
+            className="w-[82px] sm:w-[136px] h-9 shrink-0 rounded-xl text-xs"
+          >
+            <option value="all">Tipe</option>
+            <option value="Expense">Pengeluaran</option>
+            <option value="Income">Pemasukan</option>
+            <option value="Transfer Keluar">Transfer Out</option>
+            <option value="Transfer Masuk">Transfer In</option>
+          </FrostedGlassSelect>
 
           {/* Filter Kategori */}
-          <div>
-            <FrostedGlassSelect
-              value={filterKategori}
-              isDark={isDark}
-              onChange={(val) => setFilterKategori(val)}
-              className="w-full px-3 py-2 rounded-xl text-xs"
-            >
-              <option value="all">Semua Kategori</option>
-              {categoryFilterOptions.map((k) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
-            </FrostedGlassSelect>
-          </div>
+          <FrostedGlassSelect
+            value={filterKategori}
+            isDark={isDark}
+            onChange={(val) => setFilterKategori(val)}
+            className="w-[98px] sm:w-[152px] h-9 shrink-0 rounded-xl text-xs"
+          >
+            <option value="all">Kategori</option>
+            {categoryFilterOptions.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </FrostedGlassSelect>
         </div>
 
         {/* Transaction List (No Outer Container, No Per-Item Box Container, Separated by Clean Divider Lines) */}

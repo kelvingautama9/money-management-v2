@@ -75,15 +75,18 @@ export const FrostedGlassSelect: React.FC<FrostedGlassSelectProps> = ({
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const estimatedHeight = Math.min(280, parsedOptions.length * 36 + 12);
     const spaceBelow = viewportHeight - rect.bottom;
     const openUpward = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+    const menuWidth = Math.min(Math.max(rect.width, 156), viewportWidth - 16);
+    const clampedLeft = Math.max(8, Math.min(rect.left, viewportWidth - menuWidth - 8));
 
     setMenuStyle({
       position: 'fixed',
-      left: `${Math.max(8, rect.left)}px`,
-      width: `${Math.max(rect.width, 150)}px`,
+      left: `${clampedLeft}px`,
+      width: `${menuWidth}px`,
       ...(openUpward
         ? { bottom: `${viewportHeight - rect.top + 6}px` }
         : { top: `${rect.bottom + 6}px` }),
