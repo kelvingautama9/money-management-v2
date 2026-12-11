@@ -151,7 +151,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
   const renderSidebarContent = (inMobileDrawer: boolean = false) => {
     return (
       <div className="w-[256px] h-full flex flex-col justify-between select-none shrink-0">
-        {/* TOP SECTION: Primary CTA + Month Sync Bar */}
+        {/* TOP SECTION: Month Sync Bar */}
         <div className="p-3 space-y-2.5 border-b border-current/10 shrink-0">
           {inMobileDrawer && (
             <div className="flex justify-end">
@@ -167,19 +167,6 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
               </button>
             </div>
           )}
-
-          {/* Primary Action Button */}
-          <button
-            onClick={() => {
-              triggerHaptic('medium');
-              onSelectPage(activePage === 'investing' ? 'investing' : 'cashflow');
-              if (inMobileDrawer) onCloseMobile();
-            }}
-            className="w-full py-2 px-3 rounded-lg bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-          >
-            <PlusCircle className="w-3.5 h-3.5 text-white shrink-0" />
-            <span>+ Catat Mutasi / Transaksi</span>
-          </button>
 
           {/* Month Selector & Sync Toolbar */}
           <div className="flex items-center gap-1.5">

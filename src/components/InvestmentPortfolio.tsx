@@ -578,20 +578,52 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                     domain={['dataMin - 1000000', 'dataMax + 1000000']}
                   />
                   <Tooltip
+                    wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }}
+                    cursor={{
+                      stroke: isDark ? 'rgba(255,255,255,0.22)' : 'rgba(15,23,42,0.22)',
+                      strokeDasharray: '3 3'
+                    }}
                     content={({ active, payload }) => {
                       if (active && payload && payload.length) {
                         const data = payload[0].payload as any;
                         return (
-                          <div className="p-3 rounded-xl bg-slate-900/95 border border-white/20 backdrop-blur-md text-xs shadow-xl text-white">
-                            <p className="font-bold mb-1">{data.bulan}</p>
-                            <p className="text-slate-300 font-mono">Net Worth: {formatRupiah(data.netWorth)}</p>
+                          <div
+                            className={`px-3 py-2.5 rounded-xl border backdrop-blur-md text-xs shadow-lg ${
+                              isDark
+                                ? 'bg-[#131822]/92 border-white/15 text-slate-100 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.65)]'
+                                : 'bg-white/94 border-slate-200/95 text-slate-900 shadow-[0_10px_26px_-6px_rgba(15,23,42,0.16)]'
+                            }`}
+                          >
+                            <p className={`font-extrabold mb-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                              {data.bulan}
+                            </p>
+                            <p className={`font-mono tabular-nums ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                              <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Net Worth: </span>
+                              <span className={`font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                {formatRupiah(data.netWorth)}
+                              </span>
+                            </p>
                             {data.isPending ? (
-                              <p className="text-slate-400 font-medium mt-0.5">
+                              <p className={`font-medium mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                 MoM Profit: Rp 0 (Bulan Berjalan)
                               </p>
                             ) : (
-                              <p className={`font-mono mt-0.5 ${data.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                                MoM Profit: {data.profit >= 0 ? `+${formatRupiah(data.profit)}` : formatRupiah(data.profit)} ({data.pnl >= 0 ? `+${data.pnl}%` : `${data.pnl}%`})
+                              <p className="font-mono tabular-nums mt-0.5">
+                                <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>MoM Profit: </span>
+                                <span
+                                  className={`font-bold ${
+                                    data.profit >= 0
+                                      ? isDark
+                                        ? 'text-emerald-400'
+                                        : 'text-emerald-600'
+                                      : isDark
+                                      ? 'text-rose-400'
+                                      : 'text-rose-600'
+                                  }`}
+                                >
+                                  {data.profit >= 0 ? `+${formatRupiah(data.profit)}` : formatRupiah(data.profit)} (
+                                  {data.pnl >= 0 ? `+${data.pnl}%` : `${data.pnl}%`})
+                                </span>
                               </p>
                             )}
                           </div>

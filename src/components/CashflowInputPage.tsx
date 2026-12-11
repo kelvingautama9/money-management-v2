@@ -528,26 +528,11 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
 
       {/* 3. URUTAN KETIGA: RIWAYAT MUTASI (Clean Minimalism Tanpa Container) */}
       <div className="space-y-3.5">
-        {/* Header Toolbar: Riwayat Mutasi + Icon Refresh di Samping Kanan */}
+        {/* Header Toolbar: Riwayat Mutasi */}
         <div className="flex items-center justify-between gap-2">
           <h2 className={`text-sm sm:text-base font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Riwayat Mutasi
           </h2>
-
-          {onSyncGoogleSheet && (
-            <button
-              onClick={() => {
-                triggerHaptic('light');
-                onSyncGoogleSheet();
-              }}
-              disabled={isSyncing}
-              className="p-1.5 text-[#2563eb] dark:text-blue-400 hover:opacity-75 transition disabled:opacity-40 cursor-pointer shrink-0"
-              title="Refresh sinkronisasi Google Sheet"
-              aria-label="Refresh sinkronisasi"
-            >
-              <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-            </button>
-          )}
         </div>
 
         {/* Filter & Search Bar: 1 Horizontal Row on Mobile & Desktop */}
