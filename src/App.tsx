@@ -489,9 +489,10 @@ export default function App() {
       document.body.classList.add('dark');
     }
 
-    // Dynamically sync mobile status bar & system bar theme-color to match the frosted glass header
+    // Dynamically sync mobile status bar & system navigation bar color to match the frosted glass header
+    root.style.colorScheme = dark ? 'dark' : 'light';
     const themeColorValue =
-      theme === 'dark' ? '#0e131f' : theme === 'beige' ? '#eae3d5' : '#e4eaf2';
+      theme === 'dark' ? '#0d1423' : theme === 'beige' ? '#ede7da' : '#e8edf3';
     let metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (!metaThemeColor) {
       metaThemeColor = document.createElement('meta');
@@ -2908,26 +2909,28 @@ export default function App() {
                 </div>
               </main>
 
-              {/* Smooth Frosted Glass Bottom Veil — Matches Header Frosted Glass (bg-slate-200/65 / bg-slate-900/65 + backdrop-blur-md) with smooth top fade & solid 1px bottom anchor so Android OS navigation bar matches the header */}
+              {/* Subtle Frosted Glass Bottom Transition + Opaque Bottom Anchor — Blends cleanly into the visible Android navigation bar in the exact header grey (#e8edf3) without washing out bottom cards */}
               <div
                 aria-hidden="true"
-                className={`frosted-bottom-veil fixed bottom-0 left-0 right-0 z-30 pointer-events-none h-10 sm:h-11 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 transition-colors duration-150 ${
+                className={`frosted-bottom-veil fixed bottom-0 left-0 right-0 z-30 pointer-events-none h-6 sm:h-7 backdrop-blur-sm backdrop-saturate-150 transition-colors duration-150 ${
                   glassSettings.themeMode === 'dark'
-                    ? 'bg-slate-900/65'
+                    ? 'bg-[#0d1423]/90'
                     : glassSettings.themeMode === 'beige'
-                    ? 'bg-[#eae3d5]/70'
-                    : 'bg-slate-200/65'
+                    ? 'bg-[#ede7da]/90'
+                    : 'bg-[#e8edf3]/90'
                 }`}
               />
               <div
                 aria-hidden="true"
-                className={`fixed bottom-0 left-0 right-0 z-30 pointer-events-none h-[2px] ${
-                  glassSettings.themeMode === 'dark'
-                    ? 'bg-[#0e131f]'
-                    : glassSettings.themeMode === 'beige'
-                    ? 'bg-[#eae3d5]'
-                    : 'bg-[#e4eaf2]'
-                }`}
+                style={{
+                  backgroundColor:
+                    glassSettings.themeMode === 'dark'
+                      ? '#0d1423'
+                      : glassSettings.themeMode === 'beige'
+                      ? '#ede7da'
+                      : '#e8edf3'
+                }}
+                className="fixed bottom-0 left-0 right-0 z-30 h-[4px] transition-colors duration-150"
               />
             </div>
           </div>

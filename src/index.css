@@ -171,10 +171,10 @@ tbody tr {
   contain-intrinsic-size: auto 44px;
 }
 
-/* Smooth Frosted Glass Bottom Veil — Progressive blur & gradient without a harsh border cutoff */
+/* Smooth Frosted Glass Bottom Veil — Subtle progressive fade into the grey navigation bar without obscuring content */
 .frosted-bottom-veil {
-  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 25%, rgba(0, 0, 0, 0.78) 60%, rgba(0, 0, 0, 0) 100%);
-  mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 25%, rgba(0, 0, 0, 0.78) 60%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.55) 45%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.55) 45%, rgba(0, 0, 0, 0) 100%);
 }
 
 /* Disable decorative AI ambient glows across all themes */

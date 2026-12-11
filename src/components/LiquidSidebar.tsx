@@ -150,7 +150,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
 
   const renderSidebarContent = (inMobileDrawer: boolean = false) => {
     return (
-      <div className="w-[256px] h-full flex flex-col justify-between select-none shrink-0 pb-[env(safe-area-inset-bottom)]">
+      <div className="w-[256px] h-full flex flex-col justify-between select-none shrink-0">
         {/* TOP SECTION: Primary CTA + Month Sync Bar */}
         <div className="p-3 space-y-2.5 border-b border-current/10 shrink-0">
           {inMobileDrawer && (

@@ -24,10 +24,9 @@ export default defineConfig(() => {
           short_name: 'FinTracker',
           description:
             'Financial dashboard with real-time Google Sheets synchronization, budgeting, emergency fund, and investment tracking.',
-          theme_color: '#e4eaf2',
-          background_color: '#f5f0e6',
+          theme_color: '#e8edf3',
+          background_color: '#e8edf3',
           display: 'standalone',
-          display_override: ['fullscreen', 'standalone'],
           orientation: 'portrait',
           scope: '/',
           start_url: '/',
@@ -53,6 +52,9 @@ export default defineConfig(() => {
           ]
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [

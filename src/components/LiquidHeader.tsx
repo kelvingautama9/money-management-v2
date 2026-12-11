@@ -49,14 +49,14 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
 
   const headerSurface =
     theme === 'dark'
-      ? 'bg-slate-900/65 backdrop-blur-md backdrop-saturate-150 border-slate-700/70 text-[#f8fafc]'
+      ? 'bg-[#0d1423]/80 backdrop-blur-md backdrop-saturate-150 border-slate-700/70 text-[#f8fafc]'
       : theme === 'beige'
-      ? 'bg-[#eae3d5]/70 backdrop-blur-md backdrop-saturate-150 border-[#dfd7c6]/80 text-[#1c1917]'
-      : 'bg-slate-200/65 backdrop-blur-md backdrop-saturate-150 border-slate-300/75 text-[#0f172a]';
+      ? 'bg-[#ede7da]/80 backdrop-blur-md backdrop-saturate-150 border-[#dfd7c6]/80 text-[#1c1917]'
+      : 'bg-[#e8edf3]/80 backdrop-blur-md backdrop-saturate-150 border-slate-300/70 text-[#0f172a]';
 
   return (
     <header
-      className={`sticky top-0 z-30 w-full pt-[env(safe-area-inset-top)] border-b transition-colors duration-150 transform-gpu will-change-transform ${headerSurface}`}
+      className={`sticky top-0 z-30 w-full border-b transition-colors duration-150 transform-gpu will-change-transform ${headerSurface}`}
     >
       <div className="w-full h-11 px-3 sm:px-5 flex items-center justify-between gap-3">
       {/* Left: Hamburger Toggle + Clean Active Sheet Text (no container) */}
