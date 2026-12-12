@@ -63,15 +63,9 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             'linear-gradient(to bottom, rgba(248, 250, 252, 0.88) 0%, rgba(248, 250, 252, 0.34) 30%, rgba(248, 250, 252, 0.08) 62%, rgba(248, 250, 252, 0) 100%)'
         };
 
-  const redAxisMapUri =
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cdefs%3E%3ClinearGradient id='r' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23ff0000'/%3E%3Cstop offset='20%25' stop-color='%23800000'/%3E%3Cstop offset='80%25' stop-color='%23800000'/%3E%3Cstop offset='100%25' stop-color='%23000000'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='60' fill='url(%23r)'/%3E%3C/svg%3E";
-
-  const greenAxisMapUri =
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2300ff00'/%3E%3Cstop offset='30%25' stop-color='%23008000'/%3E%3Cstop offset='70%25' stop-color='%23008000'/%3E%3Cstop offset='100%25' stop-color='%23000000'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='60' fill='url(%23g)'/%3E%3C/svg%3E";
-
   return (
     <header className="sticky top-0 z-30 w-full transition-colors duration-150">
-      {/* Hidden SVG Optical Water-Droplet Refraction Filter for Chromium Liquid Glass */}
+      {/* Hidden 100% Procedural SVG Water-Droplet Refraction Filter (Zero feImage = immune to Chromium high-DPI partial-box clipping) */}
       <svg
         aria-hidden="true"
         className="fixed w-0 h-0 pointer-events-none overflow-hidden"
@@ -80,49 +74,42 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
         <defs>
           <filter
             id="liquid-glass-refract"
-            x="-15%"
-            y="-15%"
-            width="130%"
-            height="130%"
+            x="0%"
+            y="0%"
+            width="100%"
+            height="100%"
             colorInterpolationFilters="sRGB"
           >
-            <feImage
-              href={redAxisMapUri}
-              x="0%"
-              y="0%"
-              width="100%"
-              height="100%"
-              preserveAspectRatio="none"
-              result="mapR"
+            <feGaussianBlur
+              in="SourceGraphic"
+              stdDeviation="2.2"
+              edgeMode="duplicate"
+              result="softBg"
             />
-            <feImage
-              href={greenAxisMapUri}
-              x="0%"
-              y="0%"
-              width="100%"
-              height="100%"
-              preserveAspectRatio="none"
-              result="mapG"
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.014 0.028"
+              numOctaves="1"
+              seed="7"
+              result="lensWave"
             />
-            <feBlend in="mapR" in2="mapG" mode="screen" result="dispMap" />
-            <feGaussianBlur in="SourceGraphic" stdDeviation="1.1" result="softBg" />
             <feDisplacementMap
               in="softBg"
-              in2="dispMap"
-              scale="24"
+              in2="lensWave"
+              scale="14"
               xChannelSelector="R"
               yChannelSelector="G"
               result="refracted"
             />
-            <feColorMatrix in="refracted" type="saturate" values="1.75" />
+            <feColorMatrix in="refracted" type="saturate" values="1.55" />
           </filter>
         </defs>
       </svg>
 
-      {/* Smooth Progressive Top Blur + Gradient Veil — Dissolves scrolling content softly into the status bar while keeping live content visible for the Liquid Glass capsule to refract */}
+      {/* Smooth Progressive Top Blur + Gradient Veil — Dissolves scrolling content softly into the status bar while keeping full uniform liquid refraction on the capsule */}
       <div
         aria-hidden="true"
-        className="progressive-top-blur pointer-events-none absolute inset-x-0 top-0 h-[44px]"
+        className="progressive-top-blur pointer-events-none absolute inset-x-0 top-0 h-[56px]"
       />
       <div
         aria-hidden="true"

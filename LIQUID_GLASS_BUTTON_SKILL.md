@@ -36,91 +36,43 @@ Agar efek Liquid Glass benar-benar terasa seperti **air / lensa kaca bening** (b
 
 | Parameter | Light & Beige Mode | Dark Mode (`.dark` / `.theme-dark`) |
 | :--- | :--- | :--- |
-| **Backdrop Blur** | `blur(1.5px) saturate(195%) brightness(1.03)` | `blur(1.5px) saturate(210%) brightness(1.06)` |
-| **Glass Body Fill** | `rgba(255,255,255, 0.14 -> 0.02 -> 0.09)` | `rgba(255,255,255, 0.045 -> 0.008 -> 0.025)` |
-| **Meniscus Rim Width** | `padding: 2px` | `padding: 0.85px` (hairline obsidian) |
-| **Meniscus Rim Boost** | `saturate(280%) contrast(134%) brightness(1.20)` | `saturate(320%) contrast(142%) brightness(1.55)` |
+| **Backdrop Filter** | `url(#liquid-glass-refract) blur(1.2px) saturate(195%) brightness(1.05)` | `url(#liquid-glass-refract) blur(1.2px) saturate(215%) brightness(1.08)` |
+| **Glass Body Fill** | `rgba(255,255,255, 0.08 -> 0.01 -> 0.05)` | `rgba(255,255,255, 0.04 -> 0.006 -> 0.02)` |
+| **Inner Caustic Glow (`::before`)** | `padding: 3.5px`, `blur(2px) saturate(275%) contrast(1.22) brightness(1.18)` | `padding: 3px`, `blur(2px) saturate(310%) contrast(1.30) brightness(1.36)` |
+| **Meniscus Rim (`.liquid-glass-rim`)** | `padding: 1.2px`, `saturate(360%) contrast(1.48) brightness(1.28)` | `padding: 0.85px`, `saturate(400%) contrast(1.56) brightness(1.78)` |
 | **Icon / Text Color** | `#0f172a` (atau `#1c1917` di Beige) | `#ffffff` |
-| **Active Press** | `transform: scale(0.93)` (`180ms`) | `transform: scale(0.93)` (`180ms`) |
+| **Active Press** | `transform: scale(0.93) translateZ(0)` (`180ms`) | `transform: scale(0.93) translateZ(0)` (`180ms`) |
 
 ---
 
-## 3. Langkah 1 — Pasang Filter SVG Optik Global (Sekali per Aplikasi)
+## 3. Langkah 1 — Pasang Filter SVG Prosedural Anti-Bocor High-DPI (Sekali per Aplikasi)
 
-Pasang elemen `<svg>` tersembunyi ini sekali di root layout (misalnya di `App.tsx`, `Layout.tsx`, atau `index.html`).
-
-> **Penting**: Jangan gunakan `display: none` karena Chromium akan menonaktifkan referensi `<filter>`. Gunakan `position: fixed; width: 0; height: 0; pointer-events: none; overflow: hidden;`.
+> **Penting (Anti-Bocor DPR)**: Jangan gunakan `<feImage>` di dalam `backdrop-filter: url(#...)` karena Chromium/Skia merender `<feImage>` dengan skala CSS pixel (hanya menutupi sudut `1/DPR` pada layar 1.25x–3x). Gunakan **`<feTurbulence>` prosedural 1-octave** + `<feGaussianBlur edgeMode="duplicate">` + `<feDisplacementMap>` agar refraksi pantulan air merata 100% dari atas sampai bawah di semua skala DPI.
 
 ```tsx
-export const LiquidGlassSvgFilter: React.FC = () => {
-  const redAxisMapUri =
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cdefs%3E%3ClinearGradient id='r' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23ff0000'/%3E%3Cstop offset='20%25' stop-color='%23800000'/%3E%3Cstop offset='80%25' stop-color='%23800000'/%3E%3Cstop offset='100%25' stop-color='%23000000'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='60' fill='url(%23r)'/%3E%3C/svg%3E";
-
-  const greenAxisMapUri =
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2300ff00'/%3E%3Cstop offset='30%25' stop-color='%23008000'/%3E%3Cstop offset='70%25' stop-color='%23008000'/%3E%3Cstop offset='100%25' stop-color='%23000000'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='60' fill='url(%23g)'/%3E%3C/svg%3E";
-
-  return (
-    <svg
-      aria-hidden="true"
-      style={{
-        position: 'fixed',
-        width: 0,
-        height: 0,
-        pointerEvents: 'none',
-        overflow: 'hidden'
-      }}
-      focusable="false"
-    >
-      <defs>
-        <filter
-          id="liquid-glass-refract"
-          x="-15%"
-          y="-15%"
-          width="130%"
-          height="130%"
-          colorInterpolationFilters="sRGB"
-        >
-          <feImage
-            href={redAxisMapUri}
-            x="0%"
-            y="0%"
-            width="100%"
-            height="100%"
-            preserveAspectRatio="none"
-            result="mapR"
-          />
-          <feImage
-            href={greenAxisMapUri}
-            x="0%"
-            y="0%"
-            width="100%"
-            height="100%"
-            preserveAspectRatio="none"
-            result="mapG"
-          />
-          <feBlend in="mapR" in2="mapG" mode="screen" result="dispMap" />
-          <feGaussianBlur in="SourceGraphic" stdDeviation="1.1" result="softBg" />
-          <feDisplacementMap
-            in="softBg"
-            in2="dispMap"
-            scale="24"
-            xChannelSelector="R"
-            yChannelSelector="G"
-            result="refracted"
-          />
-          <feColorMatrix in="refracted" type="saturate" values="1.75" />
-        </filter>
-      </defs>
-    </svg>
-  );
-};
+export const LiquidGlassSvgFilter: React.FC = () => (
+  <svg
+    aria-hidden="true"
+    style={{ position: 'fixed', width: 0, height: 0, pointerEvents: 'none', overflow: 'hidden' }}
+    focusable="false"
+  >
+    <defs>
+      <filter id="liquid-glass-refract" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" edgeMode="duplicate" result="softBg" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.014 0.028" numOctaves="1" seed="7" result="lensWave" />
+        <feDisplacementMap in="softBg" in2="lensWave" scale="14" xChannelSelector="R" yChannelSelector="G" result="refracted" />
+        <feColorMatrix in="refracted" type="saturate" values="1.55" />
+      </filter>
+    </defs>
+  </svg>
+);
 ```
 
 ---
 
-## 4. Langkah 2 — Global CSS Design System (`liquid-glass.css` / `index.css`)
+## 4. Global CSS Design System (`liquid-glass.css` / `index.css`)
 
-Salin blok CSS ini ke stylesheet global proyek Anda. Sistem ini otomatis mendukung **fallback mulus** untuk Safari/Firefox (tetap mendapatkan blur + saturasi + meniskus optik) dan **refraksi penuh** pada Chromium/Chrome Android/Desktop.
+Salin blok CSS ini ke stylesheet global proyek Anda. Efek refraksi pantulan air merata 100% tanpa garis stroke putih kaku, dan tepi tombol otomatis menyala/glow lebih terang mengikuti warna background yang sedang di-scroll.
 
 ```css
 /* ==========================================================================
@@ -129,49 +81,67 @@ Salin blok CSS ini ke stylesheet global proyek Anda. Sistem ini otomatis menduku
 .liquid-glass-btn {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
   border: none;
   border-radius: 9999px;
+  transform: translateZ(0);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   color: #0f172a;
-  /* Fallback untuk browser non-Chromium */
-  -webkit-backdrop-filter: blur(4px) saturate(200%) brightness(1.03);
-  backdrop-filter: blur(4px) saturate(200%) brightness(1.03);
-  /* Refraksi optik tetesan air real-time untuk Chromium */
-  backdrop-filter: url(#liquid-glass-refract) blur(1.5px) saturate(195%) brightness(1.03);
+  -webkit-backdrop-filter: blur(4px) saturate(210%) contrast(1.06) brightness(1.05);
+  backdrop-filter: blur(4px) saturate(210%) contrast(1.06) brightness(1.05);
+  backdrop-filter: url(#liquid-glass-refract) blur(1.2px) saturate(195%) brightness(1.05);
   background: linear-gradient(
     168deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(255, 255, 255, 0.02) 52%,
-    rgba(255, 255, 255, 0.09) 100%
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.01) 50%,
+    rgba(255, 255, 255, 0.05) 100%
   );
   box-shadow:
     0 5px 16px -5px rgba(15, 23, 42, 0.11),
     0 1.5px 4px -1px rgba(15, 23, 42, 0.05),
-    inset 0 0.75px 0.75px rgba(255, 255, 255, 0.88),
-    inset 0 -0.75px 1px rgba(255, 255, 255, 0.42);
+    inset 0 0.5px 0.6px rgba(255, 255, 255, 0.42),
+    inset 0 -0.5px 0.6px rgba(255, 255, 255, 0.18);
   transition:
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 180ms ease,
     background 180ms ease;
 }
 
-/* Lapisan meniskus tipis: memantulkan & menerangkan warna latar belakang secara live */
+/* Halo caustic dalam yang memancarkan glow lembut sesuai warna background yang di-scroll */
+.liquid-glass-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0.75px;
+  border-radius: inherit;
+  padding: 3.5px;
+  -webkit-backdrop-filter: blur(2px) saturate(275%) contrast(1.22) brightness(1.18);
+  backdrop-filter: blur(2px) saturate(275%) contrast(1.22) brightness(1.18);
+  background: transparent;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Lapisan meniskus super-tipis (zero stroke putih): memantulkan & menerangkan warna latar belakang secara kontras */
 .liquid-glass-rim {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 2px;
-  -webkit-backdrop-filter: saturate(280%) contrast(134%) brightness(1.20);
-  backdrop-filter: saturate(280%) contrast(134%) brightness(1.20);
+  padding: 1.2px;
+  -webkit-backdrop-filter: saturate(360%) contrast(1.48) brightness(1.28);
+  backdrop-filter: saturate(360%) contrast(1.48) brightness(1.28);
   background: linear-gradient(
     142deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.08) 38%,
-    rgba(255, 255, 255, 0.04) 64%,
-    rgba(255, 255, 255, 0.65) 100%
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.01) 34%,
+    rgba(255, 255, 255, 0.00) 66%,
+    rgba(255, 255, 255, 0.12) 100%
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
@@ -188,8 +158,8 @@ Salin blok CSS ini ke stylesheet global proyek Anda. Sistem ini otomatis menduku
   inset: 0;
   border-radius: inherit;
   background:
-    radial-gradient(105% 52% at 26% 0%, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.06) 44%, transparent 70%),
-    radial-gradient(80% 44% at 76% 100%, rgba(255, 255, 255, 0.28) 0%, transparent 62%);
+    radial-gradient(96% 44% at 26% 0%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.03) 44%, transparent 68%),
+    radial-gradient(74% 38% at 76% 100%, rgba(255, 255, 255, 0.16) 0%, transparent 60%);
   pointer-events: none;
   z-index: 2;
 }
@@ -197,19 +167,19 @@ Salin blok CSS ini ke stylesheet global proyek Anda. Sistem ini otomatis menduku
 .liquid-glass-btn:hover {
   background: linear-gradient(
     168deg,
-    rgba(255, 255, 255, 0.20) 0%,
-    rgba(255, 255, 255, 0.04) 52%,
-    rgba(255, 255, 255, 0.13) 100%
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.03) 50%,
+    rgba(255, 255, 255, 0.09) 100%
   );
   box-shadow:
     0 7px 20px -5px rgba(15, 23, 42, 0.14),
     0 2px 5px -1px rgba(15, 23, 42, 0.06),
-    inset 0 0.75px 1px rgba(255, 255, 255, 0.96),
-    inset 0 -0.75px 1px rgba(255, 255, 255, 0.50);
+    inset 0 0.5px 0.75px rgba(255, 255, 255, 0.55),
+    inset 0 -0.5px 0.75px rgba(255, 255, 255, 0.24);
 }
 
 .liquid-glass-btn:active {
-  transform: scale(0.93);
+  transform: scale(0.93) translateZ(0);
 }
 
 .liquid-glass-btn:focus-visible {
@@ -223,33 +193,40 @@ Salin blok CSS ini ke stylesheet global proyek Anda. Sistem ini otomatis menduku
 .dark .liquid-glass-btn,
 .theme-dark .liquid-glass-btn {
   color: #ffffff;
-  -webkit-backdrop-filter: blur(4px) saturate(215%) brightness(1.06);
-  backdrop-filter: blur(4px) saturate(215%) brightness(1.06);
-  backdrop-filter: url(#liquid-glass-refract) blur(1.5px) saturate(210%) brightness(1.06);
+  -webkit-backdrop-filter: blur(4px) saturate(225%) contrast(1.08) brightness(1.08);
+  backdrop-filter: blur(4px) saturate(225%) contrast(1.08) brightness(1.08);
+  backdrop-filter: url(#liquid-glass-refract) blur(1.2px) saturate(215%) brightness(1.08);
   background: linear-gradient(
     168deg,
-    rgba(255, 255, 255, 0.045) 0%,
-    rgba(255, 255, 255, 0.008) 52%,
-    rgba(255, 255, 255, 0.025) 100%
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.006) 50%,
+    rgba(255, 255, 255, 0.02) 100%
   );
   box-shadow:
     0 6px 20px -4px rgba(0, 0, 0, 0.56),
     0 1.5px 5px -1px rgba(0, 0, 0, 0.34),
-    inset 0 0.5px 0.75px rgba(255, 255, 255, 0.22),
-    inset 0 -0.5px 0.75px rgba(255, 255, 255, 0.07);
+    inset 0 0.5px 0.6px rgba(255, 255, 255, 0.16),
+    inset 0 -0.5px 0.6px rgba(255, 255, 255, 0.05);
+}
+
+.dark .liquid-glass-btn::before,
+.theme-dark .liquid-glass-btn::before {
+  padding: 3px;
+  -webkit-backdrop-filter: blur(2px) saturate(310%) contrast(1.30) brightness(1.36);
+  backdrop-filter: blur(2px) saturate(310%) contrast(1.30) brightness(1.36);
 }
 
 .dark .liquid-glass-rim,
 .theme-dark .liquid-glass-rim {
   padding: 0.85px;
-  -webkit-backdrop-filter: saturate(320%) contrast(142%) brightness(1.55);
-  backdrop-filter: saturate(320%) contrast(142%) brightness(1.55);
+  -webkit-backdrop-filter: saturate(400%) contrast(1.56) brightness(1.78);
+  backdrop-filter: saturate(400%) contrast(1.56) brightness(1.78);
   background: linear-gradient(
     142deg,
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(255, 255, 255, 0.03) 34%,
-    rgba(255, 255, 255, 0.015) 66%,
-    rgba(255, 255, 255, 0.18) 100%
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.01) 34%,
+    rgba(255, 255, 255, 0.00) 66%,
+    rgba(255, 255, 255, 0.09) 100%
   );
 }
 
