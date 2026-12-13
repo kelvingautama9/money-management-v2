@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useId } from 'react';
 import { Landmark, Wallet, TrendingUp, Banknote } from 'lucide-react';
 
 interface BankLogoProps {
@@ -10,6 +10,7 @@ interface BankLogoProps {
 interface BankBrandMeta {
   domain?: string;
   customPngUrl?: string;
+  customSvg?: 'bca';
   shortLabel: string;
   bgColor: string;
   textColor: string;
@@ -29,10 +30,10 @@ function resolveBankBrand(rawName: string): BankBrandMeta {
     };
   }
 
-  // Bank BCA
+  // Bank BCA — crisp vector SVG logo (no blurry low-res favicon)
   if (n.includes('bca')) {
     return {
-      domain: 'bca.co.id',
+      customSvg: 'bca',
       shortLabel: 'BCA',
       bgColor: 'bg-[#005baa]',
       textColor: 'text-white',
@@ -282,6 +283,7 @@ export const BankLogo: React.FC<BankLogoProps> = ({
   className = ''
 }) => {
   const [imgError, setImgError] = useState(false);
+  const svgUid = useId();
   const brand = resolveBankBrand(name);
 
   const sizeClasses =
@@ -290,6 +292,52 @@ export const BankLogo: React.FC<BankLogoProps> = ({
       : size === 'md'
       ? 'w-7 h-7 rounded-lg text-[9px]'
       : 'w-6 h-6 rounded-md text-[8px]';
+
+  if (brand.customSvg === 'bca') {
+    const gradId = `bca-grad-${svgUid}`;
+    return (
+      <div
+        className={`${sizeClasses} overflow-hidden shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] ${className}`}
+        title={name}
+        aria-label={name}
+      >
+        <svg
+          viewBox="0 0 40 40"
+          className="w-full h-full block"
+          shapeRendering="geometricPrecision"
+          role="img"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#0068C2" />
+              <stop offset="100%" stopColor="#00448A" />
+            </linearGradient>
+          </defs>
+          <rect width="40" height="40" fill={`url(#${gradId})`} />
+          {/* Stylized crisp BCA twin-petal floral emblem */}
+          <g fill="none" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" opacity="0.95">
+            <path d="M12.5 14.5C14.8 9.2 19.6 9.2 20 13.8C20.4 9.2 25.2 9.2 27.5 14.5" />
+            <path d="M15.8 14.5C17.2 12.6 18.8 12.6 20 14.2C21.2 12.6 22.8 12.6 24.2 14.5" />
+          </g>
+          {/* Crisp italic bold BCA wordmark */}
+          <text
+            x="20"
+            y="30.5"
+            textAnchor="middle"
+            fill="#FFFFFF"
+            fontFamily="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+            fontSize="14"
+            fontWeight="900"
+            fontStyle="italic"
+            letterSpacing="-0.4"
+          >
+            BCA
+          </text>
+        </svg>
+      </div>
+    );
+  }
 
   const pngUrl =
     brand.customPngUrl ||

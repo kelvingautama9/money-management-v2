@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   GlassSettings,
   BudgetCategory,
@@ -12,7 +12,6 @@ import {
 } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
-import { UnifiedMonthlyReportModal } from './UnifiedMonthlyReportModal';
 import { RingkasanLineChart } from './RingkasanLineChart';
 import { BankLogo } from './BankLogo';
 import {
@@ -24,15 +23,12 @@ import {
   PieChart,
   ChevronRight,
   ChevronDown,
-  ChevronUp,
   CreditCard,
   Zap,
   Coffee,
   Heart,
   Car,
   TrendingUp,
-  Calculator,
-  FileDown,
   ShieldCheck,
   Flame,
   Scale,
@@ -81,15 +77,73 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
   history = [],
   emergencyFund,
   onNavigate,
-  onOpenCalculator,
   currentMonthSheet = 'SEPTEMBER',
   availableSheets = [],
   sheetSummaries = {}
 }) => {
   const [hideBalance, setHideBalance] = useState(false);
-  const [isReportPreviewOpen, setIsReportPreviewOpen] = useState(false);
   const [showLineChart, setShowLineChart] = useState(true);
   const [openAccordion, setOpenAccordion] = useState<'accounts' | 'assets' | 'recent' | null>('accounts');
+
+  const accountsAccordionRef = useRef<HTMLDivElement>(null);
+  const assetsAccordionRef = useRef<HTMLDivElement>(null);
+  const recentAccordionRef = useRef<HTMLDivElement>(null);
+  const accordionScrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (accordionScrollTimerRef.current !== null) {
+        window.clearTimeout(accordionScrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleToggleAccordion = (key: 'accounts' | 'assets' | 'recent') => {
+    triggerHaptic('selection');
+    const prev = openAccordion;
+    const next = prev === key ? null : key;
+    setOpenAccordion(next);
+
+    if (accordionScrollTimerRef.current !== null) {
+      window.clearTimeout(accordionScrollTimerRef.current);
+      accordionScrollTimerRef.current = null;
+    }
+
+    if (!next) return;
+
+    const refMap = {
+      accounts: accountsAccordionRef,
+      assets: assetsAccordionRef,
+      recent: recentAccordionRef
+    };
+
+    const order: Record<'accounts' | 'assets' | 'recent', number> = {
+      accounts: 0,
+      assets: 1,
+      recent: 2
+    };
+    const collapsedAbove = prev !== null && order[prev] < order[next];
+
+    const alignAccordionIntoFocus = () => {
+      const el = refMap[next].current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const stickyOffset = 68;
+      const isClippedTop = rect.top < stickyOffset;
+      const isClippedBottom = rect.bottom > window.innerHeight - 16;
+
+      if (isClippedTop || isClippedBottom || collapsedAbove) {
+        const targetTop = Math.max(0, window.scrollY + rect.top - stickyOffset);
+        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+      }
+    };
+
+    // Wait for the 250ms CSS grid collapse/expand transition to finish so the target position is exact
+    accordionScrollTimerRef.current = window.setTimeout(() => {
+      alignAccordionIntoFocus();
+      accordionScrollTimerRef.current = null;
+    }, 265);
+  };
 
   const theme = settings.themeMode || 'beige';
   const isDark = theme === 'dark';
@@ -258,72 +312,48 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
         {/* LEFT COLUMN (7 COLS): TOTAL KEKAYAAN BERSIH + 2 ICON CARDS + UNCONTAINED TREND KEKAYAAN CHART */}
         <div className="lg:col-span-7 space-y-5 min-w-0">
           {/* Uncontained Hero Block */}
-          <div className="space-y-3.5">
-            {/* Top Bar: Label + Action Buttons */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-65">
-                Total Kekayaan Bersih
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => {
-                    triggerHaptic('medium');
-                    setIsReportPreviewOpen(true);
-                  }}
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${cardSurface}`}
-                  title="Ekspor Laporan PDF"
-                >
-                  <FileDown className="w-3.5 h-3.5" />
-                  <span>PDF</span>
-                </button>
+          <div className="space-y-2">
+            {/* Top Label */}
+            <span className="block text-[11px] font-extrabold uppercase tracking-wider opacity-65">
+              Total Kekayaan Bersih
+            </span>
 
-                {onOpenCalculator && (
-                  <button
-                    onClick={() => {
-                      triggerHaptic('light');
-                      onOpenCalculator();
-                    }}
-                    className={`p-1.5 rounded-lg border transition cursor-pointer ${cardSurface}`}
-                    title="Kalkulator Pensiun 4%"
+            {/* Highlighted Total Balance + Clean Percentage Text + Borderless Eye Toggle */}
+            <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-current/10">
+              <div className="flex items-baseline flex-wrap gap-x-3 gap-y-1 min-w-0">
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight font-mono tabular-nums leading-none">
+                  {displayMoney(totalAset)}
+                </h2>
+                {momGrowth && (
+                  <span
+                    className={`text-xs sm:text-sm font-mono font-extrabold inline-flex items-baseline gap-1 ${
+                      momGrowth.diff >= 0
+                        ? isDark
+                          ? 'text-emerald-400'
+                          : 'text-[#047857]'
+                        : isDark
+                        ? 'text-rose-400'
+                        : 'text-[#be123c]'
+                    }`}
                   >
-                    <Calculator className="w-3.5 h-3.5" />
-                  </button>
+                    <span>{momGrowth.pct >= 0 ? `+${momGrowth.pct}%` : `${momGrowth.pct}%`}</span>
+                    <span className="text-[11px] font-medium opacity-60">(MoM)</span>
+                  </span>
                 )}
-
-                <button
-                  onClick={() => {
-                    triggerHaptic('light');
-                    setHideBalance(!hideBalance);
-                  }}
-                  className={`p-1.5 rounded-lg border transition cursor-pointer ${cardSurface}`}
-                  title={hideBalance ? 'Tampilkan Saldo' : 'Sembunyikan Saldo'}
-                >
-                  {hideBalance ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
               </div>
-            </div>
 
-            {/* Highlighted Total Balance + Clean Percentage Text (Strictly NO container badge) */}
-            <div className="flex items-baseline flex-wrap gap-3 pb-2 border-b border-current/10">
-              <h2 className="text-3xl sm:text-4xl font-black tracking-tight font-mono tabular-nums leading-none">
-                {displayMoney(totalAset)}
-              </h2>
-              {momGrowth && (
-                <span
-                  className={`text-xs sm:text-sm font-mono font-extrabold inline-flex items-baseline gap-1 ${
-                    momGrowth.diff >= 0
-                      ? isDark
-                        ? 'text-emerald-400'
-                        : 'text-[#047857]'
-                      : isDark
-                      ? 'text-rose-400'
-                      : 'text-[#be123c]'
-                  }`}
-                >
-                  <span>{momGrowth.pct >= 0 ? `+${momGrowth.pct}%` : `${momGrowth.pct}%`}</span>
-                  <span className="text-[11px] font-medium opacity-60">(MoM)</span>
-                </span>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setHideBalance(!hideBalance);
+                }}
+                className="p-1.5 -mr-1.5 rounded-full opacity-55 hover:opacity-100 active:scale-95 transition cursor-pointer shrink-0"
+                title={hideBalance ? 'Tampilkan Saldo' : 'Sembunyikan Saldo'}
+                aria-label={hideBalance ? 'Tampilkan Saldo' : 'Sembunyikan Saldo'}
+              >
+                {hideBalance ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
             </div>
           </div>
 
@@ -716,18 +746,24 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
           )}
         </div>
 
-        {/* RIGHT COLUMN (5 COLS): SALDO REKENING WITH REAL BANK PNG LOGOS & ACCORDIONS */}
+        {/* RIGHT COLUMN (5 COLS): UNIFIED SMOOTH ACCORDIONS (SALDO REKENING, DETAIL ASET, MUTASI TERAKHIR) */}
         <div className="lg:col-span-5 space-y-3.5 min-w-0">
           <div className={`rounded-2xl border divide-y divide-current/10 overflow-hidden ${cardSurface}`}>
-            {/* Accordion 1: Saldo Rekening & Dompet with Official Bank PNG Logos */}
-            <div>
+            {/* Accordion 1: Saldo Rekening */}
+            <div ref={accountsAccordionRef} className="scroll-mt-16">
               <button
-                onClick={() => setOpenAccordion(openAccordion === 'accounts' ? null : 'accounts')}
-                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-current/[0.02]"
+                type="button"
+                aria-expanded={openAccordion === 'accounts'}
+                onClick={() => handleToggleAccordion('accounts')}
+                className={`w-full px-4 py-3.5 flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors duration-200 ${
+                  openAccordion === 'accounts'
+                    ? 'bg-current/[0.03]'
+                    : 'hover:bg-current/[0.02]'
+                }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Landmark className="w-4 h-4 text-[#2563eb] shrink-0" />
-                  <span className="text-xs font-extrabold uppercase tracking-wider truncate">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Landmark className="w-4 h-4 text-[#2563eb] dark:text-blue-400 shrink-0" />
+                  <span className="text-xs sm:text-[13px] font-extrabold tracking-tight truncate">
                     Saldo Rekening ({accounts.length})
                   </span>
                 </div>
@@ -735,216 +771,244 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                   <span className="text-xs font-mono font-bold tabular-nums opacity-75">
                     {displayMoney(cashStandbyDanaDarurat)}
                   </span>
-                  {openAccordion === 'accounts' ? (
-                    <ChevronUp className="w-3.5 h-3.5 opacity-60" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-                  )}
+                  <ChevronDown
+                    className={`w-4 h-4 opacity-60 shrink-0 transition-transform duration-250 ease-out ${
+                      openAccordion === 'accounts' ? 'rotate-180' : ''
+                    }`}
+                  />
                 </div>
               </button>
 
-              {openAccordion === 'accounts' && (
-                <div className="px-4 pb-3 pt-0.5 space-y-2 border-t border-current/10">
-                  <div className="divide-y divide-current/10">
-                    {accounts.map((acc) => (
-                      <div
-                        key={acc.nama}
-                        className="py-2.5 flex items-center justify-between gap-2.5 text-xs"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <BankLogo name={acc.nama} size="sm" />
-                          <span className="font-bold truncate">{acc.nama}</span>
+              <div
+                className={`grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  openAccordion === 'accounts'
+                    ? 'grid-rows-[1fr] opacity-100'
+                    : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="px-4 pb-3 pt-0.5 space-y-2 border-t border-current/10">
+                    <div className="divide-y divide-current/10">
+                      {accounts.map((acc) => (
+                        <div
+                          key={acc.nama}
+                          className="py-2.5 flex items-center justify-between gap-2.5 text-xs"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <BankLogo name={acc.nama} size="sm" />
+                            <span className="font-bold truncate">{acc.nama}</span>
+                          </div>
+                          <span className="font-mono font-extrabold tabular-nums shrink-0">
+                            {displayMoney(acc.totalSaldo)}
+                          </span>
                         </div>
-                        <span className="font-mono font-extrabold tabular-nums shrink-0">
-                          {displayMoney(acc.totalSaldo)}
-                        </span>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('accounts')}
+                        className="w-full pt-2 text-[11px] font-bold text-[#2563eb] dark:text-blue-400 hover:underline text-right cursor-pointer border-t border-current/10"
+                      >
+                        Kelola Rekening →
+                      </button>
+                    )}
                   </div>
-                  {onNavigate && (
-                    <button
-                      onClick={() => onNavigate('accounts')}
-                      className="w-full pt-1 text-[11px] font-bold text-[#2563eb] dark:text-blue-400 hover:underline text-right cursor-pointer border-t border-current/10"
-                    >
-                      Kelola Rekening →
-                    </button>
-                  )}
                 </div>
-              )}
+              </div>
             </div>
 
-            {/* Accordion 2: Portofolio Aset & Dana Darurat */}
-            <div>
+            {/* Accordion 2: Detail Aset & Investasi */}
+            <div ref={assetsAccordionRef} className="scroll-mt-16">
               <button
-                onClick={() => setOpenAccordion(openAccordion === 'assets' ? null : 'assets')}
-                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-current/[0.02]"
+                type="button"
+                aria-expanded={openAccordion === 'assets'}
+                onClick={() => handleToggleAccordion('assets')}
+                className={`w-full px-4 py-3.5 flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors duration-200 ${
+                  openAccordion === 'assets'
+                    ? 'bg-current/[0.03]'
+                    : 'hover:bg-current/[0.02]'
+                }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <TrendingUp className="w-3.5 h-3.5 text-[#047857] shrink-0" />
-                  <span className="text-xs font-extrabold truncate">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <TrendingUp className="w-4 h-4 text-[#047857] dark:text-emerald-400 shrink-0" />
+                  <span className="text-xs sm:text-[13px] font-extrabold tracking-tight truncate">
                     Detail Aset & Investasi ({assets.length})
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[11px] font-mono font-bold tabular-nums opacity-75">
+                  <span className="text-xs font-mono font-bold tabular-nums opacity-75">
                     {displayMoney(totalInvestment)}
                   </span>
-                  {openAccordion === 'assets' ? (
-                    <ChevronUp className="w-3.5 h-3.5 opacity-60" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-                  )}
+                  <ChevronDown
+                    className={`w-4 h-4 opacity-60 shrink-0 transition-transform duration-250 ease-out ${
+                      openAccordion === 'assets' ? 'rotate-180' : ''
+                    }`}
+                  />
                 </div>
               </button>
 
-              {openAccordion === 'assets' && (
-                <div className="px-4 pb-3 pt-0.5 space-y-2 border-t border-current/10">
-                  <div className="divide-y divide-current/10">
-                    {emergencyFund && (
-                      <div className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold truncate">
-                          Dana Darurat {emergencyFund.accountName ? `(${emergencyFund.accountName})` : ''} • {emergencyFund.persentase}%
-                        </span>
-                        <span className="font-mono font-extrabold tabular-nums shrink-0">
-                          {displayMoney(emergencyFund.current)}
-                        </span>
+              <div
+                className={`grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  openAccordion === 'assets'
+                    ? 'grid-rows-[1fr] opacity-100'
+                    : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="px-4 pb-3 pt-0.5 space-y-2 border-t border-current/10">
+                    <div className="divide-y divide-current/10">
+                      {emergencyFund && (
+                        <div className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-6 h-6 rounded-md bg-emerald-600/15 text-[#047857] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                            </div>
+                            <span className="font-bold truncate">
+                              Dana Darurat {emergencyFund.accountName ? `(${emergencyFund.accountName})` : ''} • {emergencyFund.persentase}%
+                            </span>
+                          </div>
+                          <span className="font-mono font-extrabold tabular-nums shrink-0">
+                            {displayMoney(emergencyFund.current)}
+                          </span>
+                        </div>
+                      )}
+                      {assets.map((asset) => (
+                        <div
+                          key={asset.nama}
+                          className="py-2.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <BankLogo name={asset.nama} size="sm" />
+                            <span className="font-bold truncate">{asset.nama}</span>
+                          </div>
+                          <span className="font-mono font-extrabold tabular-nums shrink-0">
+                            {displayMoney(asset.nilaiAkhirBulan)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    {onNavigate && (
+                      <div className="flex items-center justify-between pt-2 border-t border-current/10">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('portfolio')}
+                          className="text-[11px] font-bold text-[#1d4ed8] dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          Detail Portofolio
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('investing')}
+                          className="text-[11px] font-bold text-[#047857] dark:text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          Jurnal Trading →
+                        </button>
                       </div>
                     )}
-                    {assets.map((asset) => (
-                      <div
-                        key={asset.nama}
-                        className="py-2.5 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <BankLogo name={asset.nama} size="sm" />
-                          <span className="font-bold truncate">{asset.nama}</span>
-                        </div>
-                        <span className="font-mono font-extrabold tabular-nums shrink-0">
-                          {displayMoney(asset.nilaiAkhirBulan)}
-                        </span>
-                      </div>
-                    ))}
                   </div>
-                  {onNavigate && (
-                    <div className="flex items-center justify-between pt-2 border-t border-current/10">
-                      <button
-                        onClick={() => onNavigate('portfolio')}
-                        className="text-[11px] font-bold text-[#1d4ed8] dark:text-blue-400 hover:underline cursor-pointer"
-                      >
-                        Detail Portofolio
-                      </button>
-                      <button
-                        onClick={() => onNavigate('investing')}
-                        className="text-[11px] font-bold text-[#047857] dark:text-emerald-400 hover:underline cursor-pointer"
-                      >
-                        Jurnal Trading →
-                      </button>
-                    </div>
-                  )}
                 </div>
-              )}
+              </div>
             </div>
 
             {/* Accordion 3: Mutasi Terakhir */}
-            <div>
+            <div ref={recentAccordionRef} className="scroll-mt-16">
               <button
-                onClick={() => setOpenAccordion(openAccordion === 'recent' ? null : 'recent')}
-                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-current/[0.02]"
+                type="button"
+                aria-expanded={openAccordion === 'recent'}
+                onClick={() => handleToggleAccordion('recent')}
+                className={`w-full px-4 py-3.5 flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors duration-200 ${
+                  openAccordion === 'recent'
+                    ? 'bg-current/[0.03]'
+                    : 'hover:bg-current/[0.02]'
+                }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Wallet className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
-                  <span className="text-xs font-extrabold truncate">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Wallet className="w-4 h-4 text-[#d97706] dark:text-amber-400 shrink-0" />
+                  <span className="text-xs sm:text-[13px] font-extrabold tracking-tight truncate">
                     Mutasi Terakhir ({recentTxs.length})
                   </span>
                 </div>
-                {openAccordion === 'recent' ? (
-                  <ChevronUp className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  <ChevronDown
+                    className={`w-4 h-4 opacity-60 shrink-0 transition-transform duration-250 ease-out ${
+                      openAccordion === 'recent' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </div>
               </button>
 
-              {openAccordion === 'recent' && (
-                <div className="px-4 pb-3 pt-0.5 space-y-2 border-t border-current/10">
-                  {recentTxs.length === 0 ? (
-                    <p className="text-xs opacity-65 py-2 text-center">Belum ada transaksi tercatat.</p>
-                  ) : (
-                    <div className="divide-y divide-current/10">
-                      {recentTxs.map((tx) => {
-                        const isInflow = tx.tipe === 'Income' || tx.tipe === 'Transfer Masuk';
-                        return (
-                          <div
-                            key={tx.id}
-                            className="py-2.5 flex items-center justify-between gap-2 text-xs"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              {getCategoryIcon(tx.kategori)}
-                              <div className="min-w-0">
-                                <p className="font-bold truncate">
-                                  {tx.tipe === 'Transfer Keluar'
-                                    ? tx.kategori && tx.kategori !== 'Transfer Internal'
-                                      ? `Transfer Out (${tx.kategori})`
-                                      : 'Transfer Out'
-                                    : tx.tipe === 'Transfer Masuk'
-                                    ? tx.kategori && tx.kategori !== 'Transfer Internal'
-                                      ? `Transfer In (${tx.kategori})`
-                                      : 'Transfer In'
-                                    : tx.kategori}{' '}
-                                  <span className="font-medium opacity-75">· {tx.akun}</span>
-                                </p>
-                                <p className="text-[11px] opacity-60 truncate">
-                                  {tx.catatan || tx.tipe}
-                                </p>
-                              </div>
-                            </div>
-                            <span
-                              className={`font-mono font-extrabold tabular-nums shrink-0 ${
-                                isInflow
-                                  ? 'text-[#047857] dark:text-emerald-400'
-                                  : 'text-[#be123c] dark:text-rose-400'
-                              }`}
+              <div
+                className={`grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  openAccordion === 'recent'
+                    ? 'grid-rows-[1fr] opacity-100'
+                    : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="px-4 pb-3 pt-0.5 space-y-2 border-t border-current/10">
+                    {recentTxs.length === 0 ? (
+                      <p className="text-xs opacity-65 py-2 text-center">Belum ada transaksi tercatat.</p>
+                    ) : (
+                      <div className="divide-y divide-current/10">
+                        {recentTxs.map((tx) => {
+                          const isInflow = tx.tipe === 'Income' || tx.tipe === 'Transfer Masuk';
+                          return (
+                            <div
+                              key={tx.id}
+                              className="py-2.5 flex items-center justify-between gap-2 text-xs"
                             >
-                              {isInflow ? '+' : '-'}
-                              {displayMoney(tx.jumlah)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {onNavigate && (
-                    <button
-                      onClick={() => onNavigate('cashflow')}
-                      className="w-full pt-2 text-[11px] font-bold text-[#1d4ed8] dark:text-blue-400 hover:underline text-right cursor-pointer border-t border-current/10"
-                    >
-                      Semua Mutasi →
-                    </button>
-                  )}
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {getCategoryIcon(tx.kategori)}
+                                <div className="min-w-0">
+                                  <p className="font-bold truncate">
+                                    {tx.tipe === 'Transfer Keluar'
+                                      ? tx.kategori && tx.kategori !== 'Transfer Internal'
+                                        ? `Transfer Out (${tx.kategori})`
+                                        : 'Transfer Out'
+                                      : tx.tipe === 'Transfer Masuk'
+                                      ? tx.kategori && tx.kategori !== 'Transfer Internal'
+                                        ? `Transfer In (${tx.kategori})`
+                                        : 'Transfer In'
+                                      : tx.kategori}{' '}
+                                    <span className="font-medium opacity-75">· {tx.akun}</span>
+                                  </p>
+                                  <p className="text-[11px] opacity-60 truncate">
+                                    {tx.catatan || tx.tipe}
+                                  </p>
+                                </div>
+                              </div>
+                              <span
+                                className={`font-mono font-extrabold tabular-nums shrink-0 ${
+                                  isInflow
+                                    ? 'text-[#047857] dark:text-emerald-400'
+                                    : 'text-[#be123c] dark:text-rose-400'
+                                }`}
+                              >
+                                {isInflow ? '+' : '-'}
+                                {displayMoney(tx.jumlah)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('cashflow')}
+                        className="w-full pt-2 text-[11px] font-bold text-[#1d4ed8] dark:text-blue-400 hover:underline text-right cursor-pointer border-t border-current/10"
+                      >
+                        Semua Mutasi →
+                      </button>
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           </div>
         </div>
       </div>
-
-      {/* Unified Monthly Report Modal */}
-      <UnifiedMonthlyReportModal
-        isOpen={isReportPreviewOpen}
-        onClose={() => setIsReportPreviewOpen(false)}
-        currentSheetName={currentMonthSheet}
-        totalAset={totalAset}
-        totalIncome={totalPemasukan}
-        totalExpense={totalPengeluaran}
-        sisaSaldoIncome={sisaSaldoIncome}
-        cashStandbyDanaDarurat={cashStandbyDanaDarurat}
-        totalInvestment={totalInvestment}
-        budgets={budgets}
-        accounts={accounts}
-        transactions={transactions}
-        assets={assets}
-        history={history}
-        emergencyFund={emergencyFund}
-      />
     </div>
   );
 };
