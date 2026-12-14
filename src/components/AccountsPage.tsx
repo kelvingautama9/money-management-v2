@@ -228,9 +228,6 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
           <h1 className={`text-lg sm:text-xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Saldo Rekening & Wallet
           </h1>
-          <p className={`text-xs font-medium mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-            {accounts.length} rekening terhubung
-          </p>
         </div>
 
         <button
@@ -260,7 +257,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
       )}
 
       {/* 2. CONTAINERLESS SUMMARY STRIP (Separated Only by Clean Vertical Hairlines) */}
-      <div className="py-2 pb-7 border-b border-current/10 grid grid-cols-2 sm:grid-cols-3 gap-y-5 sm:gap-y-0 sm:divide-x divide-current/10">
+      <div className="py-2 pb-7 border-b border-current/10 grid grid-cols-2 divide-x divide-current/10">
         {/* Kas Likuid Siap Pakai */}
         <div className="pr-4 sm:pr-6 min-w-0">
           <span
@@ -280,7 +277,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
         </div>
 
         {/* Total Seluruh Rekening */}
-        <div className="pl-4 sm:px-6 border-l sm:border-l-0 border-current/10 min-w-0">
+        <div className="pl-4 sm:pl-6 min-w-0">
           <span
             className={`text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider block mb-1.5 truncate ${
               isDark ? 'text-slate-400' : 'text-slate-500'
@@ -294,24 +291,6 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
             }`}
           >
             {formatRupiah(totalAllAssets)}
-          </span>
-        </div>
-
-        {/* Rekening Aktif */}
-        <div className="col-span-2 sm:col-span-1 pt-4 sm:pt-0 sm:pl-6 border-t sm:border-t-0 border-current/10 min-w-0">
-          <span
-            className={`text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider block mb-1.5 truncate ${
-              isDark ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          >
-            Rekening & Wallet Aktif
-          </span>
-          <span
-            className={`text-base sm:text-2xl font-mono font-extrabold tracking-tight truncate block tabular-nums ${
-              isLight ? 'text-slate-900' : 'text-white'
-            }`}
-          >
-            {accounts.filter((a) => a.totalSaldo > 0).length} / {accounts.length} Akun
           </span>
         </div>
       </div>

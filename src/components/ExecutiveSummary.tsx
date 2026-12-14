@@ -704,22 +704,19 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <CreditCard className="w-4 h-4 text-[#2563eb] shrink-0" />
                   <h3 className="text-xs font-extrabold uppercase tracking-wider truncate">
-                    Jenis Spending & Sumber Wallet
+                    Jenis Spending
                   </h3>
                 </div>
-                <span className="text-[11px] font-bold opacity-60 shrink-0">
-                  {spendingBreakdown.length} Kategori
-                </span>
               </div>
 
               <div className="overflow-x-auto">
                 <table className="w-full table-fixed border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-current/10 text-[10px] font-extrabold uppercase tracking-wider opacity-60">
-                      <th className="w-[34%] py-2 pr-2 text-left">Jenis Spending</th>
-                      <th className="w-[28%] py-2 px-2 text-left">Sumber Wallet</th>
-                      <th className="w-[23%] py-2 px-2 text-right">Total Spend</th>
-                      <th className="w-[15%] py-2 pl-2 text-right">Rasio Kas</th>
+                      <th className="w-[34%] py-2 pr-2 text-left">Kategori</th>
+                      <th className="w-[28%] py-2 px-2 text-left">Wallet</th>
+                      <th className="w-[23%] py-2 px-2 text-right">Spend</th>
+                      <th className="w-[15%] py-2 pl-2 text-right">Rasio</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-current/10">

@@ -475,7 +475,7 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
         <div className="pt-2 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Jenis Spending & Sumber Wallet
+              Jenis Spending
             </h2>
           </div>
 
@@ -483,10 +483,10 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
             <table className="w-full table-fixed text-left border-collapse text-xs">
               <thead>
                 <tr className={`border-b border-current/15 text-[11px] uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  <th className="w-[34%] py-2.5 pr-3 font-bold">Jenis Spending</th>
-                  <th className="w-[28%] py-2.5 px-3 font-bold">Sumber Wallet</th>
-                  <th className="w-[23%] py-2.5 px-3 font-bold text-right">Total Spend</th>
-                  <th className="w-[15%] py-2.5 pl-3 font-bold text-right">Rasio Kas</th>
+                  <th className="w-[34%] py-2.5 pr-3 font-bold">Kategori</th>
+                  <th className="w-[28%] py-2.5 px-3 font-bold">Wallet</th>
+                  <th className="w-[23%] py-2.5 px-3 font-bold text-right">Spend</th>
+                  <th className="w-[15%] py-2.5 pl-3 font-bold text-right">Rasio</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-current/10">
