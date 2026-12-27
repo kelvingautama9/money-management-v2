@@ -1,6 +1,21 @@
-import { Transaction, SheetSummary, InvestmentAsset, AccountBalance } from '../types';
+import {
+  Transaction,
+  SheetSummary,
+  InvestmentAsset,
+  InvestmentHistory,
+  AccountBalance,
+  PortfolioLogData,
+  PortfolioLogSlot,
+  PortfolioLogYearlySummary
+} from '../types';
 import { normalizeMonthTitleCase } from './sheetStyles';
-import { isUtilitySheetTab } from './dateUtils';
+import {
+  isUtilitySheetTab,
+  isPortfolioLogTab,
+  MONTH_FULL_NAMES,
+  MONTH_ORDER_MAP,
+  parseMonthTab
+} from './dateUtils';
 
 export { normalizeMonthTitleCase };
 
@@ -2106,6 +2121,24 @@ async function discoverPublicSheetTitles(spreadsheetId: string): Promise<string[
     })
   );
 
+  // Also probe master PORTOFOLIO LOG / PORTFOLIO LOG tabs
+  const portfolioLogCandidates = ['PORTOFOLIO LOG', 'PORTFOLIO LOG'];
+  for (const logCand of portfolioLogCandidates) {
+    try {
+      const { rawGrid } = await fetchPublicSheetGridGviz(cleanId, logCand, 'A1:M6');
+      if (!rawGrid || rawGrid.length === 0) continue;
+      if (isLikelyInvestmentJournalGrid(rawGrid)) continue;
+      const sig = JSON.stringify(rawGrid.slice(0, 4));
+      if (tab0Signature && sig === tab0Signature) continue;
+      if (isLikelyPortfolioLogGrid(rawGrid)) {
+        discovered.push(logCand);
+        break;
+      }
+    } catch {
+      // ignore missing candidate
+    }
+  }
+
   // Add discovered month tabs, avoiding duplicates if both "DESEMBER 2026" and "DESEMBER" somehow matched
   const seenKeys = new Set<string>();
   for (const hit of probeResults) {
@@ -3088,5 +3121,438 @@ export async function createNextMonthSheetTab(
 
   return { createdTitle: targetTitle, updatedRows };
 }
+
+/**
+ * Checks whether a 2D sheet grid matches the master PORTOFOLIO LOG structure
+ * (Month + Year columns and Net Worth / broker columns, NOT the INVESTMENT trading journal).
+ */
+export function isLikelyPortfolioLogGrid(rows: any[][]): boolean {
+  if (!Array.isArray(rows) || rows.length < 3) return false;
+  if (isLikelyInvestmentJournalGrid(rows)) return false;
+
+  const topText = rows
+    .slice(0, 3)
+    .flat()
+    .map((c) => String(c || '').trim().toLowerCase())
+    .join(' ');
+
+  const hasHeaderCue =
+    topText.includes('nilai akhir bulan') ||
+    topText.includes('net worth') ||
+    topText.includes('net profit') ||
+    topText.includes('pluang') ||
+    topText.includes('total profit');
+
+  let monthYearRows = 0;
+  for (let i = 0; i < Math.min(rows.length, 20); i++) {
+    const colA = String(rows[i]?.[0] || '').trim().toLowerCase();
+    const colB = String(rows[i]?.[1] || '').trim();
+    if (MONTH_ORDER_MAP[colA] !== undefined && /^20\d{2}$/.test(colB)) {
+      monthYearRows += 1;
+    } else if (colA) {
+      const p = parseMonthTab(colA);
+      if (p.isValidMonth && p.hasExplicitYear) {
+        monthYearRows += 1;
+      }
+    }
+  }
+
+  return monthYearRows >= 2 || (hasHeaderCue && monthYearRows >= 1);
+}
+
+/**
+ * Parses the master "PORTOFOLIO LOG" tab grid (A1:R200) into structured multi-year
+ * InvestmentHistory records, empty/filled row slots (for formula-safe writeback),
+ * broker column metadata, and yearly summary totals (O2:Q4+).
+ *
+ * Expected Layout (supports both OAuth & public GViz):
+ * - Row 1..2: Headers (`DATE` | `PLUANG - SAHAM US` | `USD-VALAS BCA` | `BTC/USD-BINANCE` | `STOCKBIT - SAHAM INDO` | `NET WORTH` | `NET PROFIT (MoM)` | `PNL %`)
+ * - Col A: Month name ("Januari".."Desember")
+ * - Col B: Year (2026, 2027, 2028...)
+ * - Col C/D: Pluang (Nilai Akhir Bulan, Deposit/WD)
+ * - Col E/F: USD-Valas BCA (Nilai Akhir Bulan, Deposit/WD)
+ * - Col G/H: BTC/USD-Binance (Nilai Akhir Bulan, Deposit/WD)
+ * - Col I/J: Stockbit - Saham Indo (Nilai Akhir Bulan, Deposit/WD)
+ * - Col K: Net Worth (Akhir Bulan)
+ * - Col L: Net Profit (MoM)
+ * - Col M: PnL %
+ * - Col O..Q: Optional right-side yearly summary ("Total Profit (2026) >" | Rp | %)
+ */
+export function parsePortfolioLogGrid(rows: any[][], tabName: string = 'PORTOFOLIO LOG'): PortfolioLogData {
+  const defaultHeaders = [
+    'PLUANG - SAHAM US',
+    'USD-VALAS BCA',
+    'BTC/USD-BINANCE',
+    'STOCKBIT - SAHAM INDO'
+  ];
+
+  // Detect column layout dynamically (handles both split A=Bulan, B=Tahun and merged A="Januari 2026")
+  let hasSplitYearCol = false;
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const cA = String(rows[i]?.[0] || '').trim().toLowerCase();
+    const cB = String(rows[i]?.[1] || '').trim();
+    if (MONTH_ORDER_MAP[cA] !== undefined && /^20\d{2}$/.test(cB)) {
+      hasSplitYearCol = true;
+      break;
+    }
+  }
+
+  const baseBrokerCol = hasSplitYearCol ? 2 : 1; // Col C (idx 2) when A=Month, B=Year; else Col B (idx 1)
+  const row0 = rows[0] || [];
+  const brokerHeaders = [0, 1, 2, 3].map((idx) => {
+    const raw = String(row0[baseBrokerCol + idx * 2] || '').trim();
+    return raw && !raw.toLowerCase().includes('nilai akhir') ? raw : defaultHeaders[idx];
+  });
+
+  const netWorthCol = baseBrokerCol + 8; // Col K (idx 10)
+  const profitCol = baseBrokerCol + 9; // Col L (idx 11)
+  const pnlCol = baseBrokerCol + 10; // Col M (idx 12)
+
+  // Extract optional right-side yearly summary box (O2:Q10): "Total Profit (2026) >"
+  const yearlySummaries: Record<number, PortfolioLogYearlySummary> = {};
+  let note: string | undefined;
+
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r] || [];
+    // Check note row at bottom
+    const firstCell = String(row[0] || '').trim();
+    if (firstCell.toLowerCase().startsWith('note')) {
+      note = firstCell;
+    }
+
+    // Scan columns >= netWorthCol + 2 for "Total Profit (YYYY)"
+    for (let c = netWorthCol + 2; c < Math.min(row.length, 20); c++) {
+      const label = String(row[c] || '').trim();
+      const match = label.match(/total\s*profit\s*\(?\s*(20\d{2})\s*\)?/i);
+      if (match) {
+        const yr = parseInt(match[1], 10);
+        const profitVal = parseCurrencyToNumber(row[c + 1]);
+        const pctVal = parsePercentageCell(row[c + 2]);
+        yearlySummaries[yr] = {
+          year: yr,
+          totalProfit: profitVal,
+          pnlPercent: pctVal
+        };
+      }
+    }
+  }
+
+  const allSlots: PortfolioLogSlot[] = [];
+  const rawHistory: Array<{ sortKey: number; item: InvestmentHistory }> = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const colA = String(row[0] || '').trim();
+    const colB = String(row[1] || '').trim();
+    if (!colA) continue;
+    const colALower = colA.toLowerCase();
+    if (
+      colALower === 'date' ||
+      colALower.startsWith('note') ||
+      colALower.startsWith('total') ||
+      colALower.includes('nilai akhir')
+    ) {
+      continue;
+    }
+
+    let monthNum = 99;
+    let yearNum = 2026;
+
+    if (hasSplitYearCol && MONTH_ORDER_MAP[colALower] !== undefined && /^20\d{2}$/.test(colB)) {
+      monthNum = MONTH_ORDER_MAP[colALower];
+      yearNum = parseInt(colB, 10);
+    } else {
+      const parsed = parseMonthTab(hasSplitYearCol && /^20\d{2}$/.test(colB) ? `${colA} ${colB}` : colA, 2026);
+      if (parsed.isValidMonth) {
+        monthNum = parsed.month;
+        yearNum = parsed.year;
+      }
+    }
+
+    if (monthNum < 1 || monthNum > 12) continue;
+
+    const monthLabel = MONTH_FULL_NAMES[monthNum];
+    const sortKey = yearNum * 100 + monthNum;
+    const sheetRow = i + 1; // 1-indexed Google Sheet row number
+    const fullLabel = `${monthLabel} ${yearNum}`;
+
+    const pluang = parseCurrencyToNumber(row[baseBrokerCol]);
+    const pluangDepositWd = parseCurrencyToNumber(row[baseBrokerCol + 1]);
+    const valasBca = parseCurrencyToNumber(row[baseBrokerCol + 2]);
+    const valasBcaDepositWd = parseCurrencyToNumber(row[baseBrokerCol + 3]);
+    const usdtBinance = parseCurrencyToNumber(row[baseBrokerCol + 4]);
+    const usdtBinanceDepositWd = parseCurrencyToNumber(row[baseBrokerCol + 5]);
+    const stockbit = parseCurrencyToNumber(row[baseBrokerCol + 6]);
+    const stockbitDepositWd = parseCurrencyToNumber(row[baseBrokerCol + 7]);
+
+    const rawNetWorth = parseCurrencyToNumber(row[netWorthCol]);
+    const brokerSum = pluang + valasBca + usdtBinance + stockbit;
+    const totalNetWorth = rawNetWorth > 0 ? rawNetWorth : brokerSum;
+
+    const rawProfitMoM = parseCurrencyToNumber(row[profitCol]);
+    const rawPnlPercent = parsePercentageCell(row[pnlCol]);
+
+    const hasBrokerDetail =
+      pluang !== 0 ||
+      valasBca !== 0 ||
+      usdtBinance !== 0 ||
+      stockbit !== 0 ||
+      pluangDepositWd !== 0 ||
+      valasBcaDepositWd !== 0 ||
+      usdtBinanceDepositWd !== 0 ||
+      stockbitDepositWd !== 0;
+
+    const hasData = totalNetWorth > 0 || hasBrokerDetail;
+
+    allSlots.push({
+      bulan: fullLabel,
+      monthLabel,
+      year: yearNum,
+      month: monthNum,
+      sortKey,
+      sheetRow,
+      hasData
+    });
+
+    if (hasData) {
+      const netDca = pluangDepositWd + valasBcaDepositWd + usdtBinanceDepositWd + stockbitDepositWd;
+      const isBaseline = !hasBrokerDetail && totalNetWorth > 0 && rawProfitMoM === 0;
+
+      const brokersMap: Record<string, { value: number; depositWd: number }> = {
+        [brokerHeaders[0]]: { value: pluang, depositWd: pluangDepositWd },
+        [brokerHeaders[1]]: { value: valasBca, depositWd: valasBcaDepositWd },
+        [brokerHeaders[2]]: { value: usdtBinance, depositWd: usdtBinanceDepositWd },
+        [brokerHeaders[3]]: { value: stockbit, depositWd: stockbitDepositWd }
+      };
+
+      rawHistory.push({
+        sortKey,
+        item: {
+          bulan: fullLabel,
+          year: yearNum,
+          month: monthNum,
+          sheetRow,
+          pluang,
+          pluangDepositWd,
+          valasBca,
+          valasBcaDepositWd,
+          usdtBinance,
+          usdtBinanceDepositWd,
+          stockbit,
+          stockbitDepositWd,
+          brokers: brokersMap,
+          totalNetWorth,
+          netProfitMoM: rawProfitMoM,
+          pnlPercent: rawPnlPercent,
+          dca: netDca,
+          isClosed: totalNetWorth > 0,
+          isBaseline,
+          sourceTab: tabName
+        }
+      });
+    }
+  }
+
+  // Sort chronologically across all years and reconcile cross-year / gap MoM if a sheet formula returned 0 against a blank prior row
+  rawHistory.sort((a, b) => a.sortKey - b.sortKey);
+
+  let prevClosedNetWorth = 0;
+  const history: InvestmentHistory[] = rawHistory.map(({ item }) => {
+    let netProfitMoM = item.netProfitMoM;
+    let pnlPercent = item.pnlPercent;
+    const netDca = Number(item.dca) || 0;
+
+    // Guard against sheet formula comparing against an empty row (e.g. Jan 2027 entered while Des 2026 is still blank):
+    // If raw sheet profit equals totalNetWorth - netDca (meaning prior cell was 0) while we actually have a prior closed Net Worth,
+    // automatically bridge against prevClosedNetWorth so the app never shows a fake +Rp 50jt MoM profit!
+    if (prevClosedNetWorth > 0 && item.totalNetWorth > 0) {
+      const looksLikeBlankPriorBug =
+        Math.abs(netProfitMoM - (item.totalNetWorth - netDca)) <= 5 &&
+        Math.abs(prevClosedNetWorth) > 100000;
+
+      if (looksLikeBlankPriorBug || (netProfitMoM === 0 && pnlPercent === 0 && !item.isBaseline)) {
+        const bridgedProfit = item.totalNetWorth - prevClosedNetWorth - netDca;
+        const denom = prevClosedNetWorth + netDca;
+        const bridgedPct = denom > 0 ? Number(((bridgedProfit / denom) * 100).toFixed(2)) : 0;
+        netProfitMoM = bridgedProfit;
+        pnlPercent = bridgedPct;
+      }
+    }
+
+    if (item.totalNetWorth > 0) {
+      prevClosedNetWorth = item.totalNetWorth;
+    }
+
+    return {
+      ...item,
+      netProfitMoM,
+      pnlPercent
+    };
+  });
+
+  return {
+    tabName,
+    brokerHeaders,
+    history,
+    allSlots: allSlots.sort((a, b) => a.sortKey - b.sortKey),
+    yearlySummaries,
+    note,
+    lastSyncedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Fetches and parses the master "PORTOFOLIO LOG" tab from Google Sheets (supports both OAuth and public GViz).
+ */
+export async function fetchPortfolioLogFromSheet(
+  spreadsheetId: string,
+  accessToken?: string | null,
+  knownSheetTitles?: string[]
+): Promise<PortfolioLogData | null> {
+  const cleanId = extractSpreadsheetId(spreadsheetId);
+  if (!cleanId || cleanId.startsWith('1x_SheetsID')) return null;
+
+  const matchedKnown = (knownSheetTitles || []).find((t) => isPortfolioLogTab(t));
+  const candidates = matchedKnown
+    ? [matchedKnown]
+    : ['PORTOFOLIO LOG', 'PORTFOLIO LOG'];
+
+  for (const tabName of candidates) {
+    try {
+      const range = formatSheetRange(tabName, 'A1:R200');
+      const rows = await fetchSheetValues(cleanId, range, accessToken);
+      if (rows && rows.length >= 3 && isLikelyPortfolioLogGrid(rows)) {
+        return parsePortfolioLogGrid(rows, tabName);
+      }
+    } catch (err) {
+      console.warn(`fetchPortfolioLogFromSheet candidate "${tabName}" skipped:`, err);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Saves a monthly investment closing snapshot into the master "PORTOFOLIO LOG" tab.
+ * FORMULA-SAFE: When updating an existing row slot (e.g. Row 14 for Desember 2026 or Row 15 for Januari 2027),
+ * strictly writes ONLY input columns C:J so Google Sheet formulas in K (Net Worth), L (Net Profit MoM),
+ * M (PnL %), and O2:Q4 (Yearly Totals) remain completely untouched and recalculate automatically.
+ */
+export async function savePortfolioLogClosingRow(
+  spreadsheetId: string,
+  tabName: string,
+  sheetRow: number | null,
+  payload: {
+    monthLabel: string;
+    year: number;
+    pluang: number;
+    pluangDepositWd: number;
+    valasBca: number;
+    valasBcaDepositWd: number;
+    usdtBinance: number;
+    usdtBinanceDepositWd: number;
+    stockbit: number;
+    stockbitDepositWd: number;
+  },
+  accessToken: string
+): Promise<{ updatedRow: number }> {
+  const cleanId = extractSpreadsheetId(spreadsheetId);
+  if (!cleanId) throw new Error('Spreadsheet ID tidak valid.');
+  if (!accessToken) {
+    throw new Error('Silakan hubungkan akun Google (OAuth) terlebih dahulu untuk menyimpan closing ke PORTOFOLIO LOG.');
+  }
+
+  const inputCell = (v: number, allowZeroValue: boolean = false): number | string => {
+    if (v === 0 && !allowZeroValue) return '';
+    return Math.round(v);
+  };
+
+  if (sheetRow && sheetRow >= 3) {
+    // Formula-safe update: ONLY write columns C..J on the exact row
+    const range = formatSheetRange(tabName, `C${sheetRow}:J${sheetRow}`);
+    const values = [
+      [
+        inputCell(payload.pluang, true),
+        inputCell(payload.pluangDepositWd, false),
+        inputCell(payload.valasBca, true),
+        inputCell(payload.valasBcaDepositWd, false),
+        inputCell(payload.usdtBinance, true),
+        inputCell(payload.usdtBinanceDepositWd, false),
+        inputCell(payload.stockbit, true),
+        inputCell(payload.stockbitDepositWd, false)
+      ]
+    ];
+
+    const res = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(cleanId)}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ values })
+      }
+    );
+
+    if (!res.ok) {
+      throw await createSheetsApiError(res, `Gagal menyimpan closing ${payload.monthLabel} ${payload.year} ke ${tabName}`);
+    }
+    return { updatedRow: sheetRow };
+  }
+
+  // Otherwise append a brand-new row at the bottom (before any Note row if possible, using Sheets append)
+  const existingRows = await fetchSheetValues(cleanId, formatSheetRange(tabName, 'A1:B200'), accessToken, true);
+  let targetRow = existingRows.length + 1;
+  // Find if there's a "Note :" row and insert/replace right above or append after last year row
+  for (let i = 2; i < existingRows.length; i++) {
+    const a = String(existingRows[i]?.[0] || '').trim().toLowerCase();
+    if (a.startsWith('note')) {
+      targetRow = i + 2; // append below note if we don't shift rows
+      break;
+    }
+  }
+  const prevRow = Math.max(3, targetRow - 1);
+  const netWorthFormula = `=C${targetRow}+E${targetRow}+G${targetRow}+I${targetRow}`;
+  const profitFormula = `=IF(K${targetRow}=0;0;K${targetRow}-K${prevRow}-(D${targetRow}+F${targetRow}+H${targetRow}+J${targetRow}))`;
+  const pnlFormula = `=IF(K${prevRow}+D${targetRow}+F${targetRow}+H${targetRow}+J${targetRow}=0;0;L${targetRow}/(K${prevRow}+D${targetRow}+F${targetRow}+H${targetRow}+J${targetRow}))`;
+
+  const range = formatSheetRange(tabName, `A${targetRow}:M${targetRow}`);
+  const values = [
+    [
+      payload.monthLabel,
+      payload.year,
+      inputCell(payload.pluang, true),
+      inputCell(payload.pluangDepositWd, false),
+      inputCell(payload.valasBca, true),
+      inputCell(payload.valasBcaDepositWd, false),
+      inputCell(payload.usdtBinance, true),
+      inputCell(payload.usdtBinanceDepositWd, false),
+      inputCell(payload.stockbit, true),
+      inputCell(payload.stockbitDepositWd, false),
+      netWorthFormula,
+      profitFormula,
+      pnlFormula
+    ]
+  ];
+
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(cleanId)}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ values })
+    }
+  );
+
+  if (!res.ok) {
+    throw await createSheetsApiError(res, `Gagal menambahkan baris closing ${payload.monthLabel} ${payload.year}`);
+  }
+  return { updatedRow: targetRow };
+}
+
 
 

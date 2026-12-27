@@ -84,8 +84,26 @@ export interface ParsedMonthTab {
 }
 
 /**
+ * Returns true if the sheet tab name corresponds to the master investment closing log
+ * (e.g. "PORTOFOLIO LOG", "PORTFOLIO LOG", "CLOSING INVESTASI").
+ */
+export function isPortfolioLogTab(name: string): boolean {
+  const lower = (name || '').trim().toLowerCase();
+  if (!lower) return false;
+  return (
+    lower === 'portofolio log' ||
+    lower === 'portfolio log' ||
+    lower === 'portofolio_log' ||
+    lower === 'portfolio_log' ||
+    lower === 'closing investasi' ||
+    (lower.includes('portofolio') && lower.includes('log')) ||
+    (lower.includes('portfolio') && lower.includes('log'))
+  );
+}
+
+/**
  * Returns true for non-monthly utility tabs that should NOT appear in month dropdowns or charts
- * (e.g. INVESTMENT, Copy of INVESTMENT, Template Spend, PREVIEW, CONFIG, REKAP).
+ * (e.g. INVESTMENT, PORTOFOLIO LOG, Copy of INVESTMENT, Template Spend, PREVIEW, CONFIG, REKAP).
  */
 export function isUtilitySheetTab(name: string): boolean {
   const raw = (name || '').trim();
@@ -93,6 +111,7 @@ export function isUtilitySheetTab(name: string): boolean {
   const lower = raw.toLowerCase();
 
   if (
+    isPortfolioLogTab(raw) ||
     lower === 'investment' ||
     lower === 'investing' ||
     lower === 'preview' ||
@@ -100,6 +119,8 @@ export function isUtilitySheetTab(name: string): boolean {
     lower.startsWith('salinan') ||
     lower.includes('template') ||
     lower.includes('invest') ||
+    lower.includes('portofolio') ||
+    lower.includes('portfolio') ||
     lower === 'config' ||
     lower === 'settings' ||
     lower === 'master' ||

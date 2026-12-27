@@ -19,7 +19,8 @@ import {
   ThemeMode,
   TradeRecord,
   ActiveAssetSummary,
-  SpendingBreakdownItem
+  SpendingBreakdownItem,
+  PortfolioLogData
 } from './types';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -66,6 +67,8 @@ import {
   isValidWalletName,
   savePersistedSheetLink,
   getPersistedSheetLink,
+  fetchPortfolioLogFromSheet,
+  savePortfolioLogClosingRow,
   SheetsApiError
 } from './lib/sheetsApi';
 import { parseMonthTab, isUtilitySheetTab, getMonthlyTabsSorted } from './lib/dateUtils';
@@ -268,6 +271,20 @@ export default function App() {
     const savedLink = getPersistedSheetLink();
     if ((!persisted || persisted.isDevMode) && !savedLink.id) return [];
     return INITIAL_INVESTMENT_HISTORY;
+  });
+
+  const [portfolioLog, setPortfolioLog] = useState<PortfolioLogData | null>(() => {
+    const persisted = getPersistedUser();
+    const savedLink = getPersistedSheetLink();
+    if ((!persisted || persisted.isDevMode) && !savedLink.id) return null;
+    try {
+      const saved = localStorage.getItem('kelvin_financial_portfolio_log');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.history)) return parsed;
+      }
+    } catch (e) {}
+    return null;
   });
 
   const [customBudgets, setCustomBudgets] = useState<BudgetCategory[]>(() => {
@@ -903,11 +920,22 @@ export default function App() {
       .reduce((sum, acc) => sum + acc.totalSaldo, 0);
   }, [accounts, activeSummary, isZeroState]);
 
-  // Current investment portfolio value from active summary or account
+  // Current investment portfolio value from active summary, PORTOFOLIO LOG, or account
   const totalInvestment = useMemo(() => {
     if (isZeroState) return 0;
     if (activeSummary?.totalInvestment && activeSummary.totalInvestment > 0) {
       return activeSummary.totalInvestment;
+    }
+    if (portfolioLog && portfolioLog.history.length > 0) {
+      const activeParsed = parseMonthTab(sheetName, 2026);
+      if (activeParsed.isValidMonth) {
+        const exactLog = portfolioLog.history.find(
+          (h) => (h.year || 2026) * 100 + (h.month || 99) === activeParsed.sortKey
+        );
+        if (exactLog && exactLog.totalNetWorth > 0) {
+          return exactLog.totalNetWorth;
+        }
+      }
     }
     const historyItem = history.find(
       (h) => h.bulan.toLowerCase().includes(sheetName.toLowerCase()) || sheetName.toLowerCase().includes(h.bulan.toLowerCase())
@@ -922,7 +950,7 @@ export default function App() {
     }
     const fromAssets = assets.reduce((sum, a) => sum + a.nilaiAkhirBulan, 0);
     return fromAssets;
-  }, [accounts, activeSummary, sheetName, history, assets, isZeroState]);
+  }, [accounts, activeSummary, sheetName, portfolioLog, history, assets, isZeroState]);
 
   // Total Net Worth (Kekayaan Bersih): Sum of all accounts and investments, reacts directly to selected tab
   const totalAset = useMemo(() => {
@@ -944,9 +972,15 @@ export default function App() {
     return `${sheetName} 2026`;
   }, [sheetName]);
 
-  // Effective Investment History (Multi-year aware: synchronized across H31:S45 and all monthly tab summaries up to the active selected tab)
+  // Effective Investment History:
+  // Primary Single Source of Truth = Master tab "PORTOFOLIO LOG" (Option A).
+  // Falls back to legacy monthly-tab H31:S45 summaries only if PORTOFOLIO LOG does not exist yet.
   const effectiveHistory: InvestmentHistory[] = useMemo(() => {
     if (isZeroState) return [];
+
+    if (portfolioLog && portfolioLog.history.length > 0) {
+      return portfolioLog.history;
+    }
 
     const selectedParsed = parseMonthTab(sheetName);
     const monthMap = new Map<number, InvestmentHistory & { _synthesized?: boolean }>();
@@ -1135,7 +1169,7 @@ export default function App() {
     }
 
     return reconciledList.map((entry) => entry.record);
-  }, [activeSummary, sheetSummaries, availableSheets, sheetName, totalInvestment, history, isZeroState]);
+  }, [portfolioLog, activeSummary, sheetSummaries, availableSheets, sheetName, totalInvestment, history, isZeroState]);
 
   // Pure Organic Investment Realized Profit 2026 (Synchronized with effectiveHistory up to the active selected tab)
   const totalProfit2026 = useMemo(() => {
@@ -1302,6 +1336,10 @@ export default function App() {
     setSheetSummaries({});
     setAssets([]);
     setHistory([]);
+    setPortfolioLog(null);
+    try {
+      localStorage.removeItem('kelvin_financial_portfolio_log');
+    } catch (e) {}
     setCustomBudgets([]);
     setCustomAccountsList([]);
     setInvestingTrades([]);
@@ -1622,6 +1660,74 @@ export default function App() {
     }
   }, [spreadsheetId, investingTabTitle, markSyncedNow]);
 
+  // --- MASTER PORTOFOLIO LOG SYNC & FORMULA-SAFE CLOSING SAVE ---
+  const handleRefreshPortfolioLog = useCallback(
+    async (customSpreadsheetId?: string, knownTitles?: string[]) => {
+      const targetId = customSpreadsheetId || spreadsheetId;
+      const cleanId = extractSpreadsheetId(targetId);
+      if (!cleanId || cleanId.startsWith('1x_SheetsID')) return null;
+      const token = await getAccessToken();
+      try {
+        const logData = await fetchPortfolioLogFromSheet(
+          cleanId,
+          token,
+          knownTitles || availableSheets
+        );
+        if (logData) {
+          setPortfolioLog(logData);
+          if (logData.history.length > 0) {
+            setHistory(logData.history);
+          }
+          try {
+            localStorage.setItem('kelvin_financial_portfolio_log', JSON.stringify(logData));
+          } catch (e) {}
+          return logData;
+        }
+      } catch (err) {
+        console.warn('Sync tab PORTOFOLIO LOG skipped:', err);
+      }
+      return null;
+    },
+    [spreadsheetId, availableSheets]
+  );
+
+  const handleSavePortfolioClosing = useCallback(
+    async (payload: {
+      sheetRow: number | null;
+      monthLabel: string;
+      year: number;
+      pluang: number;
+      pluangDepositWd: number;
+      valasBca: number;
+      valasBcaDepositWd: number;
+      usdtBinance: number;
+      usdtBinanceDepositWd: number;
+      stockbit: number;
+      stockbitDepositWd: number;
+    }) => {
+      const cleanId = extractSpreadsheetId(spreadsheetId);
+      if (!cleanId || cleanId.startsWith('1x_SheetsID')) {
+        throw new Error('Google Sheet belum terhubung.');
+      }
+
+      const tokenResult = await ensureGoogleWriteToken();
+      const token = tokenResult?.accessToken;
+      if (!token) {
+        throw new Error('Izin tulis Google Sheets (OAuth) diperlukan untuk menyimpan closing ke PORTOFOLIO LOG.');
+      }
+      setHasWriteToken(true);
+
+      const targetTab = portfolioLog?.tabName || 'PORTOFOLIO LOG';
+      await savePortfolioLogClosingRow(cleanId, targetTab, payload.sheetRow, payload, token);
+
+      // Re-fetch PORTOFOLIO LOG immediately so Google Sheet's auto-calculated K, L, M & O2:Q4 formulas update in UI
+      await handleRefreshPortfolioLog(cleanId);
+      markSyncedNow();
+      setSyncNotice(`Closing ${payload.monthLabel} ${payload.year} berhasil disimpan ke ${targetTab}.`);
+    },
+    [spreadsheetId, portfolioLog, handleRefreshPortfolioLog, markSyncedNow]
+  );
+
   // Direct connect to a specific spreadsheet ID or URL (Persists in localStorage & cookies, no Google Login required)
   const handleConnectDirectSpreadsheet = useCallback(async (idOrUrl: string, title: string = 'INVESTMENT') => {
     const cleanId = extractSpreadsheetId(idOrUrl);
@@ -1925,15 +2031,19 @@ export default function App() {
     const cleanId = extractSpreadsheetId(spreadsheetId);
     if (!cleanId || cleanId.startsWith('1x_SheetsID') || !user || isDevMode) return;
 
-    // Initial load of investing trades
+    // Initial load of investing trades & master PORTOFOLIO LOG
     handleRefreshInvestingTrades(cleanId, true);
+    handleRefreshPortfolioLog(cleanId);
 
     const runSilentBackgroundRefresh = async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       try {
         const token = await getAccessToken();
-        // 1. Refresh Investing Journal Tab silently
-        await handleRefreshInvestingTrades(cleanId, true);
+        // 1. Refresh Investing Journal Tab & Master PORTOFOLIO LOG silently
+        await Promise.all([
+          handleRefreshInvestingTrades(cleanId, true),
+          handleRefreshPortfolioLog(cleanId)
+        ]);
 
         // 2. Refresh Active Monthly Sheet silently (including Column C dropdown validation)
         if (sheetName && !sheetName.toUpperCase().includes('INVEST')) {
@@ -2245,8 +2355,9 @@ export default function App() {
           }
         }
 
-        // Also refresh tab INVESTING to ensure real-time consistency across the whole project
+        // Also refresh tab INVESTING and master PORTOFOLIO LOG to ensure real-time consistency across the whole project
         handleRefreshInvestingTrades(cleanId, true).catch((e) => console.warn('Sync tab investing error:', e));
+        handleRefreshPortfolioLog(cleanId).catch((e) => console.warn('Sync tab PORTOFOLIO LOG error:', e));
         markSyncedNow();
       }
     } catch (err: any) {
@@ -3063,12 +3174,17 @@ export default function App() {
                         tabTitle={investingTabTitle}
                         isSyncing={isInvestingSyncing}
                         lastSynced={lastSynced}
-                        onRefresh={() => handleRefreshInvestingTrades(undefined, false)}
+                        onRefresh={() => {
+                          handleRefreshInvestingTrades(undefined, false);
+                          handleRefreshPortfolioLog();
+                        }}
                         onAutoDiscoverProject={handleAutoDiscoverInvestmentSpreadsheet}
                         onConnectSpreadsheet={(idOrUrl) => handleConnectDirectSpreadsheet(idOrUrl, 'INVESTMENT')}
                         onAddAsset={handleAddAsset}
                         onEditAsset={handleEditAsset}
                         onDeleteAsset={handleDeleteAsset}
+                        portfolioLog={portfolioLog}
+                        onSaveClosing={handleSavePortfolioClosing}
                         onOpenSmartAnalysis={() => setIsSmartAnalysisOpen(true)}
                         onOpenCalculator={() => setActivePage('calculator')}
                       />

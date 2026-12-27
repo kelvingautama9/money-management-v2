@@ -1,10 +1,24 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { GlassContainer } from './GlassContainer';
-import { GlassSettings, InvestmentAsset, InvestmentHistory, Transaction, BudgetCategory, AccountBalance, EmergencyFund } from '../types';
+import {
+  GlassSettings,
+  InvestmentAsset,
+  InvestmentHistory,
+  PortfolioLogData,
+  Transaction,
+  BudgetCategory,
+  AccountBalance,
+  EmergencyFund
+} from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
-import { getMonthlyInvestmentMetrics } from '../lib/investmentUtils';
-import { parseMonthTab } from '../lib/dateUtils';
+import {
+  getMonthlyInvestmentMetrics,
+  computePortfolioAnalytics,
+  getHistorySortKey,
+  getHistoryNetDeposit
+} from '../lib/investmentUtils';
+import { MONTH_FULL_NAMES, parseMonthTab } from '../lib/dateUtils';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import {
   TrendingUp,
@@ -32,6 +46,7 @@ import {
 } from 'lucide-react';
 import { UnifiedMonthlyReportModal } from './UnifiedMonthlyReportModal';
 import { ConfirmationModal } from './ConfirmationModal';
+import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
 
 interface InvestmentPortfolioProps {
   assets: InvestmentAsset[];
@@ -60,6 +75,20 @@ interface InvestmentPortfolioProps {
   onAddAsset?: (asset: InvestmentAsset) => Promise<void> | void;
   onEditAsset?: (oldName: string, asset: InvestmentAsset) => Promise<void> | void;
   onDeleteAsset?: (name: string) => Promise<void> | void;
+  portfolioLog?: PortfolioLogData | null;
+  onSaveClosing?: (payload: {
+    sheetRow: number | null;
+    monthLabel: string;
+    year: number;
+    pluang: number;
+    pluangDepositWd: number;
+    valasBca: number;
+    valasBcaDepositWd: number;
+    usdtBinance: number;
+    usdtBinanceDepositWd: number;
+    stockbit: number;
+    stockbitDepositWd: number;
+  }) => Promise<void> | void;
   onOpenSmartAnalysis?: () => void;
   onOpenCalculator?: () => void;
 }
@@ -91,6 +120,8 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
   onAddAsset,
   onEditAsset,
   onDeleteAsset,
+  portfolioLog,
+  onSaveClosing,
   onOpenSmartAnalysis,
   onOpenCalculator
 }) => {
@@ -144,36 +175,252 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
   const prevNetWorth = monthlyMetrics.prevNetWorth;
   const [selectedHistoryYear, setSelectedHistoryYear] = useState<'all' | number>('all');
 
+  // Closing Log Modal state (Formula-safe input into PORTOFOLIO LOG C:J)
+  const [isClosingModalOpen, setIsClosingModalOpen] = useState(false);
+  const [closingYear, setClosingYear] = useState<number>(2026);
+  const [closingMonth, setClosingMonth] = useState<number>(12);
+  const [closingPluang, setClosingPluang] = useState('');
+  const [closingPluangFlow, setClosingPluangFlow] = useState('');
+  const [closingValas, setClosingValas] = useState('');
+  const [closingValasFlow, setClosingValasFlow] = useState('');
+  const [closingBinance, setClosingBinance] = useState('');
+  const [closingBinanceFlow, setClosingBinanceFlow] = useState('');
+  const [closingStockbit, setClosingStockbit] = useState('');
+  const [closingStockbitFlow, setClosingStockbitFlow] = useState('');
+  const [isClosingSaving, setIsClosingSaving] = useState(false);
+  const [closingError, setClosingError] = useState<string | null>(null);
+
   const availableHistoryYears = useMemo(() => {
     const yrs = new Set<number>();
     history.forEach((h) => {
-      const p = parseMonthTab(h.bulan);
-      if (p.isValidMonth) yrs.add(p.year);
+      const yr = h.year || parseMonthTab(h.bulan, 2026).year;
+      if (yr >= 2020 && yr <= 2100) yrs.add(yr);
     });
+    const activeParsed = parseMonthTab(currentSheetName, 2026);
+    if (activeParsed.isValidMonth) {
+      yrs.add(activeParsed.year);
+    }
     return Array.from(yrs).sort((a, b) => a - b);
-  }, [history]);
+  }, [history, currentSheetName]);
 
-  const filteredHistory = useMemo(() => {
-    if (selectedHistoryYear === 'all') return history;
-    const subset = history.filter((h) => parseMonthTab(h.bulan).year === selectedHistoryYear);
-    return subset.length > 0 ? subset : history;
-  }, [history, selectedHistoryYear]);
+  // All selectable years for Closing Modal (includes pre-created PORTOFOLIO LOG slot years like 2026, 2027, 2028)
+  const closingModalYears = useMemo(() => {
+    const yrs = new Set<number>(availableHistoryYears);
+    (portfolioLog?.allSlots || []).forEach((s) => yrs.add(s.year));
+    if (yrs.size === 0) {
+      yrs.add(2026);
+      yrs.add(2027);
+    }
+    return Array.from(yrs).sort((a, b) => a - b);
+  }, [availableHistoryYears, portfolioLog]);
+
+  useEffect(() => {
+    if (
+      selectedHistoryYear !== 'all' &&
+      availableHistoryYears.length > 0 &&
+      !availableHistoryYears.includes(selectedHistoryYear)
+    ) {
+      setSelectedHistoryYear('all');
+    }
+  }, [availableHistoryYears, selectedHistoryYear]);
+
+  const analytics = useMemo(
+    () =>
+      computePortfolioAnalytics(
+        history,
+        selectedHistoryYear,
+        currentSheetName,
+        portfolioLog?.allSlots || []
+      ),
+    [history, selectedHistoryYear, currentSheetName, portfolioLog]
+  );
+
+  const filteredHistory = analytics.filteredHistory;
 
   const periodLabel = useMemo(() => {
     if (selectedHistoryYear !== 'all') return String(selectedHistoryYear);
-    if (availableHistoryYears.length > 1) {
-      return `${availableHistoryYears[0]}–${availableHistoryYears[availableHistoryYears.length - 1]}`;
+    const dataYears = Array.from(
+      new Set(history.map((h) => h.year || parseMonthTab(h.bulan, 2026).year))
+    ).sort((a, b) => a - b);
+    if (dataYears.length > 1) {
+      return `${dataYears[0]}–${dataYears[dataYears.length - 1]}`;
     }
-    return String(availableHistoryYears[0] || parseMonthTab(currentSheetName).year || 2026);
-  }, [selectedHistoryYear, availableHistoryYears, currentSheetName]);
+    return String(dataYears[0] || availableHistoryYears[0] || parseMonthTab(currentSheetName).year || 2026);
+  }, [selectedHistoryYear, history, availableHistoryYears, currentSheetName]);
 
   const displayProfit2026 = useMemo(() => {
     if (!hasSheetData) return 0;
-    if (selectedHistoryYear === 'all') return totalProfit2026;
-    return filteredHistory
-      .filter((h) => !h.bulan.toLowerCase().includes('est') && h.netProfitMoM !== undefined)
-      .reduce((sum, h) => sum + (h.netProfitMoM || 0), 0);
-  }, [hasSheetData, selectedHistoryYear, totalProfit2026, filteredHistory]);
+    if (filteredHistory.length > 0) return analytics.totalProfit;
+    return selectedHistoryYear === 'all' ? totalProfit2026 : 0;
+  }, [hasSheetData, filteredHistory.length, analytics.totalProfit, selectedHistoryYear, totalProfit2026]);
+
+  const brokerColLabels = useMemo(() => {
+    const raw = portfolioLog?.brokerHeaders || [];
+    const shorten = (s: string | undefined, fallback: string) => {
+      if (!s) return fallback;
+      const lower = s.toLowerCase();
+      if (lower.includes('pluang')) return 'Pluang';
+      if (lower.includes('valas') || lower.includes('bca')) return 'USD-Valas BCA';
+      if (lower.includes('binance') || lower.includes('btc')) return 'BTC-Binance';
+      if (lower.includes('stockbit')) return 'Stockbit';
+      return s.length > 16 ? s.slice(0, 16) : s;
+    };
+    return {
+      pluang: shorten(raw[0], 'Pluang'),
+      valasBca: shorten(raw[1], 'USD-Valas BCA'),
+      usdtBinance: shorten(raw[2], 'BTC-Binance'),
+      stockbit: shorten(raw[3], 'Stockbit'),
+      full: [
+        raw[0] || 'PLUANG - SAHAM US',
+        raw[1] || 'USD-VALAS BCA',
+        raw[2] || 'BTC/USD-BINANCE',
+        raw[3] || 'STOCKBIT - SAHAM INDO'
+      ]
+    };
+  }, [portfolioLog]);
+
+  const populateClosingFormForPeriod = (yr: number, mo: number) => {
+    const targetKey = yr * 100 + mo;
+    const existing = history.find((h) => getHistorySortKey(h) === targetKey);
+    if (existing) {
+      setClosingPluang(existing.pluang ? String(existing.pluang) : '0');
+      setClosingPluangFlow(existing.pluangDepositWd ? String(existing.pluangDepositWd) : '');
+      setClosingValas(existing.valasBca ? String(existing.valasBca) : '0');
+      setClosingValasFlow(existing.valasBcaDepositWd ? String(existing.valasBcaDepositWd) : '');
+      setClosingBinance(existing.usdtBinance ? String(existing.usdtBinance) : '0');
+      setClosingBinanceFlow(existing.usdtBinanceDepositWd ? String(existing.usdtBinanceDepositWd) : '');
+      setClosingStockbit(existing.stockbit ? String(existing.stockbit) : '0');
+      setClosingStockbitFlow(existing.stockbitDepositWd ? String(existing.stockbitDepositWd) : '');
+    } else {
+      setClosingPluang('');
+      setClosingPluangFlow('');
+      setClosingValas('');
+      setClosingValasFlow('');
+      setClosingBinance('');
+      setClosingBinanceFlow('');
+      setClosingStockbit('');
+      setClosingStockbitFlow('');
+    }
+  };
+
+  const handleOpenClosingModal = (presetYear?: number, presetMonth?: number) => {
+    triggerHaptic('light');
+    setClosingError(null);
+    let targetYr = presetYear;
+    let targetMo = presetMonth;
+    if (!targetYr || !targetMo) {
+      if (analytics.missingClosingGap) {
+        targetYr = analytics.missingClosingGap.year;
+        targetMo = analytics.missingClosingGap.month;
+      } else {
+        const parsed = parseMonthTab(currentSheetName, 2026);
+        targetYr = parsed.isValidMonth ? parsed.year : 2027;
+        targetMo = parsed.isValidMonth ? parsed.month : 1;
+      }
+    }
+    setClosingYear(targetYr);
+    setClosingMonth(targetMo);
+    populateClosingFormForPeriod(targetYr, targetMo);
+    setIsClosingModalOpen(true);
+  };
+
+  // Live preview inside Closing Modal (compares against prior closed month across years!)
+  const closingPreview = useMemo(() => {
+    const parseNum = (v: string) => {
+      const n = parseFloat(v.replace(/[^0-9.-]/g, ''));
+      return isNaN(n) ? 0 : n;
+    };
+    const pluang = parseNum(closingPluang);
+    const pluangFlow = parseNum(closingPluangFlow);
+    const valas = parseNum(closingValas);
+    const valasFlow = parseNum(closingValasFlow);
+    const binance = parseNum(closingBinance);
+    const binanceFlow = parseNum(closingBinanceFlow);
+    const stockbit = parseNum(closingStockbit);
+    const stockbitFlow = parseNum(closingStockbitFlow);
+
+    const netWorth = pluang + valas + binance + stockbit;
+    const netDeposit = pluangFlow + valasFlow + binanceFlow + stockbitFlow;
+
+    const targetKey = closingYear * 100 + closingMonth;
+    const priorClosed = [...history]
+      .filter((h) => getHistorySortKey(h) < targetKey && (Number(h.totalNetWorth) || 0) > 0)
+      .sort((a, b) => getHistorySortKey(a) - getHistorySortKey(b));
+    const prevRow = priorClosed.length > 0 ? priorClosed[priorClosed.length - 1] : null;
+    const prevNW = prevRow?.totalNetWorth || 0;
+
+    const estProfit = prevNW > 0 && netWorth > 0 ? netWorth - prevNW - netDeposit : 0;
+    const denom = prevNW + netDeposit;
+    const estPnl = prevNW > 0 && netWorth > 0 && denom > 0 ? Number(((estProfit / denom) * 100).toFixed(2)) : 0;
+
+    const matchedSlot = (portfolioLog?.allSlots || []).find((s) => s.sortKey === targetKey);
+    const existingRecord = history.find((h) => getHistorySortKey(h) === targetKey);
+    const sheetRow = matchedSlot?.sheetRow || existingRecord?.sheetRow || null;
+
+    return {
+      pluang,
+      pluangFlow,
+      valas,
+      valasFlow,
+      binance,
+      binanceFlow,
+      stockbit,
+      stockbitFlow,
+      netWorth,
+      netDeposit,
+      prevNW,
+      prevLabel: prevRow?.bulan || null,
+      estProfit,
+      estPnl,
+      sheetRow
+    };
+  }, [
+    closingPluang,
+    closingPluangFlow,
+    closingValas,
+    closingValasFlow,
+    closingBinance,
+    closingBinanceFlow,
+    closingStockbit,
+    closingStockbitFlow,
+    closingYear,
+    closingMonth,
+    history,
+    portfolioLog
+  ]);
+
+  const handleSubmitClosing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveClosing) return;
+    setClosingError(null);
+    if (closingPreview.netWorth <= 0) {
+      setClosingError('Masukkan minimal satu nilai akhir bulan broker yang lebih besar dari 0.');
+      return;
+    }
+    try {
+      setIsClosingSaving(true);
+      await onSaveClosing({
+        sheetRow: closingPreview.sheetRow,
+        monthLabel: MONTH_FULL_NAMES[closingMonth],
+        year: closingYear,
+        pluang: closingPreview.pluang,
+        pluangDepositWd: closingPreview.pluangFlow,
+        valasBca: closingPreview.valas,
+        valasBcaDepositWd: closingPreview.valasFlow,
+        usdtBinance: closingPreview.binance,
+        usdtBinanceDepositWd: closingPreview.binanceFlow,
+        stockbit: closingPreview.stockbit,
+        stockbitDepositWd: closingPreview.stockbitFlow
+      });
+      triggerHaptic('success');
+      setIsClosingModalOpen(false);
+    } catch (err: any) {
+      triggerHaptic('error');
+      setClosingError(err?.message || 'Gagal menyimpan data closing ke PORTOFOLIO LOG.');
+    } finally {
+      setIsClosingSaving(false);
+    }
+  };
 
   const pieData = useMemo(() => {
     if (!hasSheetData) return [];
@@ -187,9 +434,12 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
   const chartData = useMemo(() => {
     if (!hasSheetData) return [];
     const currParsed = parseMonthTab(currentSheetName);
-    const spansMultipleYears = availableHistoryYears.length > 1 && selectedHistoryYear === 'all';
+    const dataYears = new Set(
+      filteredHistory.map((h) => h.year || parseMonthTab(h.bulan, 2026).year)
+    );
+    const spansMultipleYears = dataYears.size > 1 && selectedHistoryYear === 'all';
     return filteredHistory.map((h) => {
-      const hParsed = parseMonthTab(h.bulan);
+      const hParsed = parseMonthTab(h.bulan, h.year || 2026);
       const isSelectedMonth =
         hParsed.isValidMonth && currParsed.isValidMonth
           ? hParsed.sortKey === currParsed.sortKey
@@ -214,7 +464,7 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
           ? purePnl
           : 0;
       const shortLabel = hParsed.isValidMonth
-        ? spansMultipleYears && hParsed.year !== availableHistoryYears[0]
+        ? spansMultipleYears
           ? hParsed.shortWithYear
           : filteredHistory.length > 6
           ? hParsed.shortLabel
@@ -226,13 +476,13 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
         netWorth: resolvedNetWorth,
         profit: resolvedProfit,
         pnl: resolvedPnl,
-        isPending
+        isPending,
+        isBaseline: Boolean(h.isBaseline)
       };
     });
   }, [
     hasSheetData,
     filteredHistory,
-    availableHistoryYears,
     selectedHistoryYear,
     currentSheetName,
     totalCurrentInvestment,
@@ -577,32 +827,23 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                     Tren Pertumbuhan Portofolio ({periodLabel})
                   </span>
                   {availableHistoryYears.length > 1 && (
-                    <div className="inline-flex items-center p-0.5 rounded-lg border border-slate-200/90 dark:border-white/15 bg-slate-100/80 dark:bg-white/5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedHistoryYear('all')}
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md transition cursor-pointer ${
-                          selectedHistoryYear === 'all'
-                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
+                    <div className="min-w-[112px]">
+                      <FrostedGlassSelect
+                        value={String(selectedHistoryYear)}
+                        isDark={isDark}
+                        onChange={(val) => {
+                          triggerHaptic('selection');
+                          setSelectedHistoryYear(val === 'all' ? 'all' : Number(val));
+                        }}
+                        className="w-full text-[11px] font-semibold"
                       >
-                        Semua
-                      </button>
-                      {availableHistoryYears.map((yr) => (
-                        <button
-                          key={yr}
-                          type="button"
-                          onClick={() => setSelectedHistoryYear(yr)}
-                          className={`text-[10px] font-bold font-mono px-2 py-0.5 rounded-md transition cursor-pointer ${
-                            selectedHistoryYear === yr
-                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
-                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                        >
-                          {yr}
-                        </button>
-                      ))}
+                        <option value="all">Semua Tahun</option>
+                        {availableHistoryYears.map((yr) => (
+                          <option key={yr} value={String(yr)}>
+                            Tahun {yr}
+                          </option>
+                        ))}
+                      </FrostedGlassSelect>
                     </div>
                   )}
                 </div>
@@ -621,8 +862,9 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
             </div>
 
             <div className="h-60 sm:h-64 w-full flex items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+              {chartData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="netWorthGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.28} />
@@ -701,16 +943,28 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                       return null;
                     }}
                   />
-                  <Area
-                    type="monotone"
-                    dataKey="netWorth"
-                    stroke="#0284c7"
-                    strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#netWorthGrad)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+                    <Area
+                      type="monotone"
+                      dataKey="netWorth"
+                      stroke="#0284c7"
+                      strokeWidth={2.5}
+                      fillOpacity={1}
+                      fill="url(#netWorthGrad)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="text-center px-4 space-y-2">
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Belum ada data closing tercatat untuk tahun {periodLabel}.
+                  </p>
+                  {analytics.startingCapital > 0 && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                      Saldo penutupan terakhir ({analytics.startingLabel}): {formatRupiah(analytics.startingCapital)}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -791,154 +1045,659 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
         </div>
       </GlassContainer>
 
-      {/* Containerless Full-Width Section: Performa investasi Bulanan (Google Sheet H31:S45, Cols I..S) */}
-      {hasSheetData && history.length > 0 && (
+      {/* Containerless Full-Width Section: Performa Investasi Bulanan (Single Source of Truth: PORTOFOLIO LOG) */}
+      {hasSheetData && (history.length > 0 || Boolean(portfolioLog)) && (
         <section className="pt-2 space-y-4">
-          <div className="flex items-end justify-between gap-4 px-1 pb-3 border-b border-slate-300/80 dark:border-white/15">
+          {/* Header Row with Period Filter + Primary Action */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-1 pb-3 border-b border-slate-300/80 dark:border-white/15">
             <div>
               <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Performa investasi Bulanan
+                Performa Investasi Bulanan
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                history closing bulanan
+                {portfolioLog ? portfolioLog.tabName : 'Riwayat Closing'} · {analytics.closedCount} bulan tercatat
+                {selectedHistoryYear !== 'all' && analytics.startingCapital > 0 && analytics.startingLabel
+                  ? ` · Saldo awal dari: ${analytics.startingLabel}`
+                  : ''}
               </p>
             </div>
-            <div className="text-right shrink-0">
-              <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block">
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {availableHistoryYears.length > 0 && (
+                <div className="min-w-[126px]">
+                  <FrostedGlassSelect
+                    value={String(selectedHistoryYear)}
+                    isDark={isDark}
+                    onChange={(val) => {
+                      triggerHaptic('selection');
+                      setSelectedHistoryYear(val === 'all' ? 'all' : Number(val));
+                    }}
+                    className="w-full text-xs font-semibold"
+                  >
+                    <option value="all">Semua Tahun</option>
+                    {availableHistoryYears.map((yr) => (
+                      <option key={yr} value={String(yr)}>
+                        Tahun {yr}
+                      </option>
+                    ))}
+                  </FrostedGlassSelect>
+                </div>
+              )}
+
+              {onSaveClosing && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenClosingModal()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs transition active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Catat Closing</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Financial Summary Strip (4 Clean Hairline-Separated Metrics in Plain Financial Terms) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 px-1 pb-3 border-b border-slate-200/80 dark:border-white/10">
+            <div>
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
                 Total Profit ({periodLabel})
               </span>
               <span
-                className={`text-sm sm:text-base font-mono font-extrabold tabular-nums ${
-                  displayProfit2026 >= 0
+                className={`text-sm sm:text-base font-mono font-extrabold tabular-nums block mt-0.5 ${
+                  displayProfit2026 > 0
                     ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
+                    : displayProfit2026 < 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-900 dark:text-white'
                 }`}
               >
-                {displayProfit2026 >= 0 ? `+${formatRupiah(displayProfit2026)}` : formatRupiah(displayProfit2026)}
+                {displayProfit2026 > 0
+                  ? `+${formatRupiah(displayProfit2026)}`
+                  : displayProfit2026 < 0
+                  ? `-${formatRupiah(Math.abs(displayProfit2026))}`
+                  : 'Rp 0'}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums block mt-0.5">
+                Return vs Modal: {analytics.roiPercent > 0 ? `+${analytics.roiPercent}%` : `${analytics.roiPercent}%`}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+                Total Return ({periodLabel})
+              </span>
+              <span
+                className={`text-sm sm:text-base font-mono font-extrabold tabular-nums block mt-0.5 ${
+                  analytics.twrPercent > 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : analytics.twrPercent < 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {analytics.twrPercent > 0 ? `+${analytics.twrPercent}%` : `${analytics.twrPercent}%`}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                Akumulasi performa bulanan
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+                Total Setor / Tarik ({periodLabel})
+              </span>
+              <span
+                className={`text-sm sm:text-base font-mono font-extrabold tabular-nums block mt-0.5 ${
+                  analytics.totalNetDeposit > 0
+                    ? 'text-sky-600 dark:text-sky-400'
+                    : analytics.totalNetDeposit < 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {analytics.totalNetDeposit > 0
+                  ? `+${formatRupiah(analytics.totalNetDeposit)}`
+                  : analytics.totalNetDeposit < 0
+                  ? `-${formatRupiah(Math.abs(analytics.totalNetDeposit))}`
+                  : 'Rp 0'}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                Selisih dana masuk & keluar
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+                Nilai Akhir Portofolio
+              </span>
+              <span className="text-sm sm:text-base font-mono font-extrabold tabular-nums text-slate-900 dark:text-white block mt-0.5">
+                {formatRupiah(analytics.endingNetWorth || analytics.startingCapital)}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums block mt-0.5">
+                Total Modal: {formatRupiah(analytics.netInvestedCapital)}
               </span>
             </div>
           </div>
 
-          <div className="overflow-x-auto pb-1">
-            <table className="w-full min-w-[780px] table-fixed text-left border-collapse font-mono tabular-nums">
-              <colgroup>
-                <col className="w-[12%]" />
-                <col className="w-[14.5%]" />
-                <col className="w-[14.5%]" />
-                <col className="w-[14.5%]" />
-                <col className="w-[14.5%]" />
-                <col className="w-[15%]" />
-                <col className="w-[15%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-slate-300/80 dark:border-white/15 text-[11px] font-sans uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  <th className="py-2.5 pl-1 pr-3 font-extrabold text-left whitespace-nowrap">Bulan</th>
-                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">Pluang</th>
-                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">USD-Valas BCA</th>
-                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">BTC-Binance</th>
-                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">Stockbit</th>
-                  <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">Net Worth</th>
-                  <th className="py-2.5 pl-3 pr-1 font-extrabold text-right whitespace-nowrap">Profit (MoM)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/80 dark:divide-white/10 text-xs">
-                {filteredHistory.map((h) => {
-                  const renderFlow = (flow?: number) => {
-                    if (!flow) {
+          {/* Monthly Performance Table or Empty State for Selected Year */}
+          {filteredHistory.length > 0 ? (
+            <div className="overflow-x-auto pb-1">
+              <table className="w-full min-w-[780px] text-left border-collapse font-mono tabular-nums">
+                <thead>
+                  <tr className="border-b border-slate-300/80 dark:border-white/15 text-[11px] font-sans uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-2.5 pl-1 pr-3 font-extrabold text-left whitespace-nowrap">Bulan</th>
+                    {analytics.visibleBrokers.pluang && (
+                      <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">
+                        {brokerColLabels.pluang}
+                      </th>
+                    )}
+                    {analytics.visibleBrokers.valasBca && (
+                      <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">
+                        {brokerColLabels.valasBca}
+                      </th>
+                    )}
+                    {analytics.visibleBrokers.usdtBinance && (
+                      <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">
+                        {brokerColLabels.usdtBinance}
+                      </th>
+                    )}
+                    {analytics.visibleBrokers.stockbit && (
+                      <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">
+                        {brokerColLabels.stockbit}
+                      </th>
+                    )}
+                    <th className="py-2.5 px-3 font-extrabold text-right whitespace-nowrap">Net Worth</th>
+                    <th className="py-2.5 pl-3 pr-1 font-extrabold text-right whitespace-nowrap">
+                      Profit (MoM)
+                    </th>
+                    {onSaveClosing && <th className="py-2.5 w-8" aria-label="Aksi" />}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/80 dark:divide-white/10 text-xs">
+                  {filteredHistory.map((h) => {
+                    const hParsed = parseMonthTab(h.bulan, h.year || 2026);
+                    const rowYear = h.year || hParsed.year;
+                    const rowMonth = h.month || hParsed.month;
+                    const displayBulan =
+                      selectedHistoryYear === 'all' && availableHistoryYears.length > 1
+                        ? hParsed.isValidMonth
+                          ? `${hParsed.monthLabel} '${String(rowYear).slice(-2)}`
+                          : h.bulan
+                        : hParsed.isValidMonth
+                        ? hParsed.monthLabel
+                        : h.bulan;
+
+                    const renderBrokerCell = (val?: number, flow?: number) => {
+                      if (h.isBaseline && !val && !flow) {
+                        return (
+                          <span className="text-slate-400 dark:text-slate-500 font-normal block">
+                            —
+                          </span>
+                        );
+                      }
+                      const numVal = Number(val) || 0;
+                      const numFlow = Number(flow) || 0;
                       return (
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500 block mt-0.5">
-                          Rp 0
-                        </span>
+                        <>
+                          <span
+                            className={`font-bold block ${
+                              numVal === 0
+                                ? 'text-slate-400 dark:text-slate-500'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {formatRupiah(numVal)}
+                          </span>
+                          {!numFlow ? (
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500 block mt-0.5">
+                              Rp 0
+                            </span>
+                          ) : (
+                            <span
+                              className={`text-[11px] font-bold block mt-0.5 ${
+                                numFlow > 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {numFlow > 0
+                                ? `+${formatRupiah(numFlow)}`
+                                : `-${formatRupiah(Math.abs(numFlow))}`}
+                            </span>
+                          )}
+                        </>
                       );
-                    }
-                    const isPos = flow > 0;
+                    };
+
+                    const profitPos = (h.netProfitMoM || 0) >= 0;
+
                     return (
+                      <tr
+                        key={`${h.bulan}-${rowYear}-${rowMonth}`}
+                        className="group hover:bg-slate-200/40 dark:hover:bg-white/[0.03] transition-colors"
+                      >
+                        <td className="py-3 pl-1 pr-3 font-sans font-bold text-xs sm:text-[13px] text-slate-900 dark:text-white whitespace-nowrap align-middle">
+                          <span>{displayBulan}</span>
+                          {h.isBaseline && (
+                            <span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                              Modal awal
+                            </span>
+                          )}
+                        </td>
+                        {analytics.visibleBrokers.pluang && (
+                          <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                            {renderBrokerCell(h.pluang, h.pluangDepositWd)}
+                          </td>
+                        )}
+                        {analytics.visibleBrokers.valasBca && (
+                          <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                            {renderBrokerCell(h.valasBca, h.valasBcaDepositWd)}
+                          </td>
+                        )}
+                        {analytics.visibleBrokers.usdtBinance && (
+                          <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                            {renderBrokerCell(h.usdtBinance, h.usdtBinanceDepositWd)}
+                          </td>
+                        )}
+                        {analytics.visibleBrokers.stockbit && (
+                          <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                            {renderBrokerCell(h.stockbit, h.stockbitDepositWd)}
+                          </td>
+                        )}
+                        <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
+                          <span className="font-extrabold text-slate-900 dark:text-white block">
+                            {formatRupiah(h.totalNetWorth || 0)}
+                          </span>
+                          {!h.isBaseline && getHistoryNetDeposit(h) !== 0 && (
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                              {getHistoryNetDeposit(h) > 0
+                                ? `Setor: +${formatRupiah(getHistoryNetDeposit(h))}`
+                                : `Tarik: -${formatRupiah(Math.abs(getHistoryNetDeposit(h)))}`}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 pl-3 pr-1 text-right whitespace-nowrap align-middle">
+                          {h.isBaseline ? (
+                            <span className="text-[11px] font-sans font-medium text-slate-400 dark:text-slate-500">
+                              Saldo Awal
+                            </span>
+                          ) : (
+                            <>
+                              <span
+                                className={`font-bold block ${
+                                  h.netProfitMoM === 0
+                                    ? 'text-slate-500 dark:text-slate-400'
+                                    : profitPos
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {h.netProfitMoM > 0
+                                  ? `+${formatRupiah(h.netProfitMoM)}`
+                                  : h.netProfitMoM < 0
+                                  ? `-${formatRupiah(Math.abs(h.netProfitMoM))}`
+                                  : 'Rp 0'}
+                              </span>
+                              <span
+                                className={`text-[11px] font-semibold block mt-0.5 ${
+                                  h.pnlPercent === 0
+                                    ? 'text-slate-400 dark:text-slate-500'
+                                    : h.pnlPercent > 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {h.pnlPercent > 0 ? `+${h.pnlPercent}%` : `${h.pnlPercent || 0}%`}
+                              </span>
+                            </>
+                          )}
+                        </td>
+                        {onSaveClosing && (
+                          <td className="py-3 pl-1 pr-1 text-right align-middle">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenClosingModal(rowYear, rowMonth)}
+                              className="p-1.5 rounded-md opacity-40 group-hover:opacity-100 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                              title={`Edit Closing ${h.bulan}`}
+                              aria-label={`Edit Closing ${h.bulan}`}
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-slate-300/90 dark:border-white/15 text-xs font-extrabold bg-slate-100/60 dark:bg-white/[0.02]">
+                    <td className="py-3 pl-1 pr-3 font-sans uppercase tracking-wider text-[11px] text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                      Ringkasan {periodLabel}
+                    </td>
+                    {analytics.visibleBrokers.pluang && <td className="py-3 px-3" />}
+                    {analytics.visibleBrokers.valasBca && <td className="py-3 px-3" />}
+                    {analytics.visibleBrokers.usdtBinance && <td className="py-3 px-3" />}
+                    {analytics.visibleBrokers.stockbit && <td className="py-3 px-3" />}
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <span className="text-slate-900 dark:text-white block">
+                        {formatRupiah(analytics.endingNetWorth)}
+                      </span>
+                      <span className="text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400 block mt-0.5">
+                        Penutupan Akhir
+                      </span>
+                    </td>
+                    <td className="py-3 pl-3 pr-1 text-right whitespace-nowrap">
                       <span
-                        className={`text-[11px] font-bold block mt-0.5 ${
-                          isPos
+                        className={`block ${
+                          analytics.totalProfit >= 0
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        {isPos ? `+${formatRupiah(flow)}` : `-${formatRupiah(Math.abs(flow))}`}
+                        {analytics.totalProfit > 0
+                          ? `+${formatRupiah(analytics.totalProfit)}`
+                          : analytics.totalProfit < 0
+                          ? `-${formatRupiah(Math.abs(analytics.totalProfit))}`
+                          : 'Rp 0'}
                       </span>
-                    );
-                  };
+                      <span
+                        className={`text-[11px] font-semibold block mt-0.5 ${
+                          analytics.twrPercent >= 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        Return {analytics.twrPercent > 0 ? `+${analytics.twrPercent}%` : `${analytics.twrPercent}%`}
+                      </span>
+                    </td>
+                    {onSaveClosing && <td className="py-3" />}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
+            <div className="py-10 px-4 rounded-xl border border-slate-200 dark:border-white/10 text-center space-y-2.5">
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                Belum ada closing bulanan tercatat untuk tahun {periodLabel}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                {analytics.startingCapital > 0
+                  ? `Saldo penutupan terakhir (${analytics.startingLabel}: ${formatRupiah(
+                      analytics.startingCapital
+                    )}) otomatis menjadi patokan Profit bulan pertama ${periodLabel}.`
+                  : `Catat nilai akhir bulan & setor/tarik dana per broker di akhir bulan ke tab ${
+                      portfolioLog?.tabName || 'PORTOFOLIO LOG'
+                    }.`}
+              </p>
+              {onSaveClosing && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleOpenClosingModal(
+                      typeof selectedHistoryYear === 'number' ? selectedHistoryYear : 2027,
+                      1
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs transition cursor-pointer mt-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>
+                    Catat Closing Januari {typeof selectedHistoryYear === 'number' ? selectedHistoryYear : 2027}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
 
-                  const profitPos = (h.netProfitMoM || 0) >= 0;
-
-                  return (
-                    <tr
-                      key={h.bulan}
-                      className="hover:bg-slate-200/40 dark:hover:bg-white/[0.03] transition-colors"
-                    >
-                      <td className="py-3 pl-1 pr-3 font-sans font-bold text-xs sm:text-[13px] text-slate-900 dark:text-white whitespace-nowrap align-middle">
-                        {h.bulan}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
-                        <span className="font-bold text-slate-900 dark:text-slate-100 block">
-                          {formatRupiah(h.pluang || 0)}
-                        </span>
-                        {renderFlow(h.pluangDepositWd)}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
-                        <span className="font-bold text-slate-900 dark:text-slate-100 block">
-                          {formatRupiah(h.valasBca || 0)}
-                        </span>
-                        {renderFlow(h.valasBcaDepositWd)}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
-                        <span className="font-bold text-slate-900 dark:text-slate-100 block">
-                          {formatRupiah(h.usdtBinance || 0)}
-                        </span>
-                        {renderFlow(h.usdtBinanceDepositWd)}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
-                        <span className="font-bold text-slate-900 dark:text-slate-100 block">
-                          {formatRupiah(h.stockbit || 0)}
-                        </span>
-                        {renderFlow(h.stockbitDepositWd)}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap align-middle">
-                        <span className="font-extrabold text-slate-900 dark:text-white block">
-                          {formatRupiah(h.totalNetWorth || 0)}
-                        </span>
-                      </td>
-                      <td className="py-3 pl-3 pr-1 text-right whitespace-nowrap align-middle">
-                        <span
-                          className={`font-bold block ${
-                            h.netProfitMoM === 0
-                              ? 'text-slate-500 dark:text-slate-400'
-                              : profitPos
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {h.netProfitMoM > 0
-                            ? `+${formatRupiah(h.netProfitMoM)}`
-                            : h.netProfitMoM < 0
-                            ? `-${formatRupiah(Math.abs(h.netProfitMoM))}`
-                            : 'Rp 0'}
-                        </span>
-                        <span
-                          className={`text-[11px] font-semibold block mt-0.5 ${
-                            h.pnlPercent === 0
-                              ? 'text-slate-400 dark:text-slate-500'
-                              : h.pnlPercent > 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {h.pnlPercent > 0 ? `+${h.pnlPercent}%` : `${h.pnlPercent || 0}%`}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {/* Actionable Closing Gap Alert positioned right below the table near the latest closing row */}
+          {analytics.missingClosingGap && (
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs ${
+                isDark
+                  ? 'bg-amber-500/10 border-amber-500/25 text-amber-200'
+                  : 'bg-amber-50/90 border-amber-200 text-amber-900'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">
+                    Closing {analytics.missingClosingGap.label} belum tercatat di{' '}
+                    {portfolioLog?.tabName || 'PORTOFOLIO LOG'}
+                  </p>
+                  <p className="opacity-85 mt-0.5">
+                    Lengkapi penutupan {analytics.missingClosingGap.label} agar perhitungan profit bulanan lintas tahun tetap akurat.
+                  </p>
+                </div>
+              </div>
+              {onSaveClosing && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleOpenClosingModal(
+                      analytics.missingClosingGap!.year,
+                      analytics.missingClosingGap!.month
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
+                >
+                  Catat {analytics.missingClosingGap.label}
+                </button>
+              )}
+            </div>
+          )}
         </section>
+      )}
+
+      {/* Formula-Safe Monthly Closing Modal (Writes strictly C:J in PORTOFOLIO LOG) */}
+      {isClosingModalOpen && (
+        <div
+          className="fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-md animate-in fade-in duration-150"
+          onClick={() => !isClosingSaving && setIsClosingModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border p-5 relative backdrop-blur-2xl transition-all ${
+              isDark
+                ? 'bg-[#131822]/92 border-white/15 text-[#f8fafc] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.65)]'
+                : 'bg-white/95 border-slate-200 text-slate-900 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.18)]'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-current/10">
+              <div>
+                <h4 className="text-sm sm:text-base font-bold tracking-tight">
+                  Catat Closing Investasi Bulanan
+                </h4>
+                <p className="text-[11px] opacity-70 mt-0.5">
+                  {portfolioLog?.tabName || 'PORTOFOLIO LOG'}
+                  {closingPreview.sheetRow ? ` · Baris ${closingPreview.sheetRow}` : ' · Baris baru'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsClosingModalOpen(false)}
+                className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-current/10 opacity-65 hover:opacity-100 transition cursor-pointer"
+                aria-label="Tutup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitClosing} className="mt-4 space-y-4 text-xs">
+              {closingError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{closingError}</span>
+                </div>
+              )}
+
+              {/* Period Picker (Month + Year) */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 font-bold text-[11px] opacity-75">Bulan</label>
+                  <select
+                    value={closingMonth}
+                    onChange={(e) => {
+                      const nextMo = parseInt(e.target.value, 10);
+                      setClosingMonth(nextMo);
+                      populateClosingFormForPeriod(closingYear, nextMo);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-semibold"
+                  >
+                    {MONTH_FULL_NAMES.slice(1).map((mLabel, idx) => (
+                      <option key={mLabel} value={idx + 1} className="text-slate-900 bg-white">
+                        {mLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block mb-1 font-bold text-[11px] opacity-75">Tahun</label>
+                  <select
+                    value={closingYear}
+                    onChange={(e) => {
+                      const nextYr = parseInt(e.target.value, 10);
+                      setClosingYear(nextYr);
+                      populateClosingFormForPeriod(nextYr, closingMonth);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                  >
+                    {closingModalYears.map((yr) => (
+                      <option key={yr} value={yr} className="text-slate-900 bg-white">
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* 4 Broker Inputs (Nilai Akhir + Deposit/WD) */}
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase tracking-wider opacity-60 px-0.5">
+                  <span className="col-span-4">Broker</span>
+                  <span className="col-span-4">Nilai Akhir (Rp)</span>
+                  <span className="col-span-4">Deposit / WD (Rp)</span>
+                </div>
+
+                {[
+                  {
+                    label: brokerColLabels.pluang,
+                    val: closingPluang,
+                    setVal: setClosingPluang,
+                    flow: closingPluangFlow,
+                    setFlow: setClosingPluangFlow
+                  },
+                  {
+                    label: brokerColLabels.valasBca,
+                    val: closingValas,
+                    setVal: setClosingValas,
+                    flow: closingValasFlow,
+                    setFlow: setClosingValasFlow
+                  },
+                  {
+                    label: brokerColLabels.usdtBinance,
+                    val: closingBinance,
+                    setVal: setClosingBinance,
+                    flow: closingBinanceFlow,
+                    setFlow: setClosingBinanceFlow
+                  },
+                  {
+                    label: brokerColLabels.stockbit,
+                    val: closingStockbit,
+                    setVal: setClosingStockbit,
+                    flow: closingStockbitFlow,
+                    setFlow: setClosingStockbitFlow
+                  }
+                ].map((b) => (
+                  <div key={b.label} className="grid grid-cols-12 gap-2 items-center">
+                    <span className="col-span-4 font-bold truncate" title={b.label}>
+                      {b.label}
+                    </span>
+                    <input
+                      type="number"
+                      value={b.val}
+                      onChange={(e) => b.setVal(e.target.value)}
+                      placeholder="0"
+                      className="col-span-4 px-2.5 py-2 rounded-lg text-xs liquid-glass-input font-mono font-bold tabular-nums"
+                    />
+                    <input
+                      type="number"
+                      value={b.flow}
+                      onChange={(e) => b.setFlow(e.target.value)}
+                      placeholder="0 (negatif jika WD)"
+                      className="col-span-4 px-2.5 py-2 rounded-lg text-xs liquid-glass-input font-mono font-bold tabular-nums"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {/* Live Preview Box */}
+              <div
+                className={`p-3 rounded-xl border space-y-1.5 font-mono tabular-nums ${
+                  isDark ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-sans opacity-70">Estimasi Net Worth Akhir</span>
+                  <span className="font-extrabold">{formatRupiah(closingPreview.netWorth)}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-sans opacity-70">Net Deposit / WD</span>
+                  <span className="font-bold">
+                    {closingPreview.netDeposit > 0
+                      ? `+${formatRupiah(closingPreview.netDeposit)}`
+                      : closingPreview.netDeposit < 0
+                      ? `-${formatRupiah(Math.abs(closingPreview.netDeposit))}`
+                      : 'Rp 0'}
+                  </span>
+                </div>
+                {closingPreview.prevNW > 0 && (
+                  <div className="flex items-center justify-between text-xs pt-1 border-t border-current/10">
+                    <span className="font-sans opacity-70">
+                      Est. Profit MoM (vs {closingPreview.prevLabel})
+                    </span>
+                    <span
+                      className={`font-extrabold ${
+                        closingPreview.estProfit >= 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {closingPreview.estProfit > 0
+                        ? `+${formatRupiah(closingPreview.estProfit)}`
+                        : closingPreview.estProfit < 0
+                        ? `-${formatRupiah(Math.abs(closingPreview.estProfit))}`
+                        : 'Rp 0'}{' '}
+                      ({closingPreview.estPnl > 0 ? `+${closingPreview.estPnl}%` : `${closingPreview.estPnl}%`})
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[11px] opacity-65 leading-relaxed">
+                Aman untuk rumus: sistem hanya menulis ke kolom input C–J. Rumus Net Worth (K), Net Profit (L), PnL% (M), dan ringkasan tahunan di Google Sheet tetap utuh.
+              </p>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-current/10">
+                <button
+                  type="button"
+                  onClick={() => setIsClosingModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-current/15 text-xs font-bold hover:bg-current/5 transition cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isClosingSaving}
+                  className="px-4 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-bold text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
+                >
+                  {isClosingSaving ? 'Menyimpan...' : 'Simpan ke PORTOFOLIO LOG'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Add Asset Modal (Frosted Glass Minimalism) */}

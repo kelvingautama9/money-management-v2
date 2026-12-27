@@ -96,6 +96,9 @@ export interface InvestmentAsset {
 
 export interface InvestmentHistory {
   bulan: string;
+  year?: number;
+  month?: number;
+  sheetRow?: number;
   pluang: number;
   pluangDepositWd?: number;
   valasBca: number;
@@ -104,11 +107,40 @@ export interface InvestmentHistory {
   usdtBinanceDepositWd?: number;
   stockbit?: number;
   stockbitDepositWd?: number;
+  brokers?: Record<string, { value: number; depositWd: number }>;
   totalNetWorth: number;
   netProfitMoM: number;
   pnlPercent: number;
   dca?: number;
   isClosed?: boolean;
+  isBaseline?: boolean;
+  sourceTab?: string;
+}
+
+export interface PortfolioLogSlot {
+  bulan: string;
+  monthLabel: string;
+  year: number;
+  month: number;
+  sortKey: number;
+  sheetRow: number;
+  hasData: boolean;
+}
+
+export interface PortfolioLogYearlySummary {
+  year: number;
+  totalProfit: number;
+  pnlPercent: number;
+}
+
+export interface PortfolioLogData {
+  tabName: string;
+  brokerHeaders: string[];
+  history: InvestmentHistory[];
+  allSlots: PortfolioLogSlot[];
+  yearlySummaries: Record<number, PortfolioLogYearlySummary>;
+  note?: string;
+  lastSyncedAt?: string;
 }
 
 export interface SpendingBreakdownItem {
