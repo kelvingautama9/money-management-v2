@@ -1351,14 +1351,9 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
           {/* Interactive Monthly Breakdown Table */}
           <div className={`rounded-2xl border overflow-hidden ${cardSurface}`}>
             <div className={`px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-2 ${subtleBorder}`}>
-              <div>
-                <h3 className="text-sm font-extrabold tracking-tight">
-                  Rincian Per Bulan ({selectedYear})
-                </h3>
-                <p className={`text-[11px] mt-0.5 ${mutedText}`}>
-                  Klik baris bulan untuk membuka detail rekap & audit transaksi bulan tersebut
-                </p>
-              </div>
+              <h3 className="text-sm font-extrabold tracking-tight">
+                Rincian Per Bulan ({selectedYear})
+              </h3>
             </div>
 
             <div className="overflow-x-auto">

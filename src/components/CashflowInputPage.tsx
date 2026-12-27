@@ -788,7 +788,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
               </div>
             )}
 
-            {/* STEP 1: PILIH TIPE MUTASI (PENGELUARAN - PEMASUKAN - TRANSFER OUT - TRANSFER IN) */}
+            {/* STEP 1: PILIH TIPE MUTASI (MINIMALIST TITLE-ONLY) */}
             {wizardStep === 1 && (
               <div className="py-2">
                 <div className="divide-y divide-current/10">
@@ -811,16 +811,13 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                             setSelectedCategory('Jajan');
                           }
                         }}
-                        className={`w-full py-3.5 px-2 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+                        className={`w-full py-3 px-2.5 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
                           isSelected ? 'bg-current/[0.04]' : 'hover:bg-current/[0.02]'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <IconComp className={`w-4 h-4 shrink-0 ${opt.accentClass}`} />
-                          <div className="min-w-0">
-                            <span className="text-xs sm:text-sm font-bold block">{opt.label}</span>
-                            <span className="text-[11px] opacity-60 block truncate">{opt.subtitle}</span>
-                          </div>
+                          <span className="text-sm font-bold truncate">{opt.label}</span>
                         </div>
 
                         <div
@@ -842,12 +839,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
             {/* STEP 2: PILIH KATEGORI & REKENING / DOMPET */}
             {wizardStep === 2 && (
               <div className="py-4 space-y-4">
-                {/* Kategori Pos */}
+                {/* Kategori Pos (Symmetrical 2-column Grid) */}
                 <div>
                   <label className="text-xs font-bold opacity-75 block mb-2">
                     Kategori Pos ({getTypeLabel(selectedType)})
                   </label>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {AVAILABLE_CATEGORIES.map((kat) => {
                       const isSel = selectedCategory === kat;
                       return (
@@ -855,11 +852,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                           key={kat}
                           type="button"
                           onClick={() => handleSelectCategory(kat)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                          className={`w-full px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer text-center truncate ${
                             isSel
                               ? 'bg-[#1d4ed8] text-white border-[#1d4ed8]'
                               : 'border-current/15 hover:bg-current/5 opacity-85'
                           }`}
+                          title={kat}
                         >
                           {kat}
                         </button>
