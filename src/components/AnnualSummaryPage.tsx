@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { GlassSettings, InvestmentHistory, SheetSummary, Transaction } from '../types';
-import { formatRupiah, isOpeningOrCarryOverTransaction } from '../lib/sheetsApi';
+import { formatRupiah, isOpeningOrCarryOverTransaction, isValidWalletName } from '../lib/sheetsApi';
 import { groupTabsByYear, parseMonthTab } from '../lib/dateUtils';
 import { BankLogo } from './BankLogo';
+import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
 import { triggerHaptic } from '../lib/haptics';
 import {
   ResponsiveContainer,
@@ -49,6 +50,7 @@ interface AnnualSummaryPageProps {
   livePengeluaran: number;
   liveTransactions?: Transaction[];
   history: InvestmentHistory[];
+  onSelectMonthTab?: (tabName: string) => void;
   onSelectMonthAndGoSummary: (tabName: string) => void;
   onSelectMonthAndGoCashflow?: (tabName: string) => void;
   onOpenNewMonth?: () => void;
@@ -103,7 +105,15 @@ function readCachedTabTransactions(tabName: string): Transaction[] {
       localStorage.getItem(`kelvin_financial_txs_${tabName.toLowerCase()}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    // Reject corrupted cache entries (e.g. INVESTMENT journal rows with numeric akun)
+    const isCorrupted = parsed.some(
+      (tx: any) =>
+        !isValidWalletName(tx?.akun) ||
+        String(tx?.bulan || '').toUpperCase() === 'BUY' ||
+        String(tx?.bulan || '').toUpperCase() === 'SELL'
+    );
+    return isCorrupted ? [] : parsed;
   } catch {
     return [];
   }
@@ -121,6 +131,7 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
   livePengeluaran,
   liveTransactions = [],
   history,
+  onSelectMonthTab,
   onSelectMonthAndGoSummary,
   onSelectMonthAndGoCashflow,
   onOpenNewMonth
@@ -162,6 +173,15 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
   const [selectedYear, setSelectedYear] = useState<number>(activeSheetYear);
   const [selectedMonthTab, setSelectedMonthTab] = useState<string>(currentMonthSheet);
 
+  // Immediately synchronize selectedYear & selectedMonthTab whenever the user switches Year/Month from the Sidebar
+  useEffect(() => {
+    const parsed = parseMonthTab(currentMonthSheet);
+    if (parsed.isValidMonth) {
+      setSelectedYear(parsed.year);
+      setSelectedMonthTab(currentMonthSheet);
+    }
+  }, [currentMonthSheet]);
+
   useEffect(() => {
     if (yearGroups.length > 0 && !yearGroups.some((g) => g.year === selectedYear)) {
       setSelectedYear(activeSheetYear);
@@ -197,8 +217,16 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
 
       const sum = findSummaryForTab(tab.rawName, tab.sortKey);
 
-      // Build itemized transactions for audit (from liveTransactions if current, else summary.incomeItems, else cached tab txs)
-      const tabTxs: Transaction[] = isCurrent && liveTransactions.length > 0
+      // Verify whether liveTransactions actually belong to this tab (prevents brief bleed during async tab switch)
+      const liveMatchesThisTab =
+        isCurrent &&
+        liveTransactions.length > 0 &&
+        liveTransactions.some((t) => {
+          const txMonth = (t.bulan || '').toLowerCase();
+          return txMonth.includes(tab.monthLabel.toLowerCase().slice(0, 3));
+        });
+
+      const tabTxs: Transaction[] = liveMatchesThisTab
         ? liveTransactions
         : readCachedTabTransactions(tab.rawName);
 
@@ -233,7 +261,7 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
         expenseItems = Array.isArray(sum?.expenseItems) ? sum!.expenseItems : [];
       }
 
-      // Compute clean pemasukan / pengeluaran (excluding opening balance rows if we have transaction-level items)
+      // Compute clean pemasukan / pengeluaran (prefer tab's own parsed summary/txs; only override with live when verified for this tab)
       let pemasukan =
         tabTxs.length > 0
           ? incomeItems.reduce((s, i) => s + i.jumlah, 0)
@@ -250,7 +278,7 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
         0;
       let totalAset = Number(sum?.totalAset) || kasCair + investasi;
 
-      if (isCurrent) {
+      if (liveMatchesThisTab || (isCurrent && !sum)) {
         if (livePemasukan > 0 || pemasukan === 0) pemasukan = livePemasukan;
         if (livePengeluaran > 0 || pengeluaran === 0) pengeluaran = livePengeluaran;
         if (liveKasCair !== 0 || kasCair === 0) kasCair = liveKasCair;
@@ -627,40 +655,31 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
               </button>
             </div>
 
-            {/* Year Segmented Switcher */}
+            {/* Scalable Year Dropdown (Synced with Sidebar) */}
             {yearGroups.length > 0 && (
-              <div
-                className={`inline-flex items-center p-0.5 rounded-lg border ${
-                  isDark
-                    ? 'bg-[#0b0f17] border-[#263042]'
-                    : theme === 'beige'
-                    ? 'bg-[#f4efe6] border-[#dfd7c6]'
-                    : 'bg-slate-100 border-slate-200'
-                }`}
-              >
-                {yearGroups.map((g) => {
-                  const active = g.year === selectedYear;
-                  return (
-                    <button
-                      key={g.year}
-                      onClick={() => {
-                        triggerHaptic('selection');
-                        setSelectedYear(g.year);
-                      }}
-                      className={`px-3 py-1 rounded-md text-xs font-bold tabular-nums transition cursor-pointer ${
-                        active
-                          ? isDark
-                            ? 'bg-blue-600 text-white shadow-sm'
-                            : 'bg-slate-900 text-white shadow-sm'
-                          : isDark
-                          ? 'text-slate-400 hover:text-slate-200'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {g.year}
-                    </button>
-                  );
-                })}
+              <div className="min-w-[116px]">
+                <FrostedGlassSelect
+                  value={String(selectedYear)}
+                  isDark={isDark}
+                  onChange={(val) => {
+                    triggerHaptic('selection');
+                    const yr = Number(val);
+                    setSelectedYear(yr);
+                    const grp = yearGroups.find((g) => g.year === yr);
+                    const targetTab = grp?.tabs[grp.tabs.length - 1];
+                    if (targetTab) {
+                      setSelectedMonthTab(targetTab.rawName);
+                      onSelectMonthTab?.(targetTab.rawName);
+                    }
+                  }}
+                  className="w-full text-xs font-mono"
+                >
+                  {yearGroups.map((g) => (
+                    <option key={g.year} value={String(g.year)}>
+                      Tahun {g.year}
+                    </option>
+                  ))}
+                </FrostedGlassSelect>
               </div>
             )}
 

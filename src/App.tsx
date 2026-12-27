@@ -2994,6 +2994,7 @@ export default function App() {
                       livePengeluaran={totalPengeluaran}
                       liveTransactions={activeTransactions}
                       history={activeHistory}
+                      onSelectMonthTab={handleSelectMonth}
                       onSelectMonthAndGoSummary={async (tabName) => {
                         await handleSelectMonth(tabName);
                         setActivePage('summary');

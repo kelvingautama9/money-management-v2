@@ -195,40 +195,34 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
             </div>
           )}
 
-          {/* Row 1: Year Switcher (2026 | 2027) + Buka Bulan Baru Shortcut */}
+          {/* Row 1: Scalable Year Dropdown (2026, 2027, 2028...) + Buka Bulan Baru Shortcut */}
           {(yearGroups.length > 0 || onOpenNewMonth) && (
             <div className="flex items-center justify-between gap-1.5">
-              <div className={`flex items-center p-0.5 rounded-lg border flex-1 min-w-0 overflow-x-auto no-scrollbar ${subSurface}`}>
-                {yearGroups.map((grp) => {
-                  const isYearActive = grp.year === activeYear;
-                  return (
-                    <button
-                      key={grp.year}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('selection');
-                        if (!onSelectMonth) return;
-                        // Jump to latest available month in the chosen year
-                        const targetTab = grp.tabs[grp.tabs.length - 1];
-                        if (targetTab) {
-                          onSelectMonth(targetTab.rawName);
-                        }
-                      }}
-                      className={`flex-1 py-1 px-2 rounded-md text-[11px] font-extrabold font-mono transition-colors cursor-pointer whitespace-nowrap ${
-                        isYearActive
-                          ? isDark
-                            ? 'bg-[#131822] text-white border border-[#2e3a4f] shadow-2xs'
-                            : 'bg-white text-[#1c1917] border border-[#dfd7c6] shadow-2xs'
-                          : isDark
-                          ? 'text-slate-400 hover:text-slate-200'
-                          : 'text-stone-600 hover:text-stone-900'
-                      }`}
-                    >
-                      {grp.year}
-                    </button>
-                  );
-                })}
-              </div>
+              {yearGroups.length > 0 && (
+                <div className="flex-1 min-w-0">
+                  <FrostedGlassSelect
+                    value={String(activeYear)}
+                    isDark={isDark}
+                    onChange={(val) => {
+                      triggerHaptic('selection');
+                      if (!onSelectMonth) return;
+                      const yr = Number(val);
+                      const grp = yearGroups.find((g) => g.year === yr);
+                      const targetTab = grp?.tabs[grp.tabs.length - 1];
+                      if (targetTab) {
+                        onSelectMonth(targetTab.rawName);
+                      }
+                    }}
+                    className="w-full text-[11px] font-mono"
+                  >
+                    {yearGroups.map((grp) => (
+                      <option key={grp.year} value={String(grp.year)}>
+                        Tahun {grp.year}
+                      </option>
+                    ))}
+                  </FrostedGlassSelect>
+                </div>
+              )}
 
               {onOpenNewMonth && (
                 <button
@@ -238,7 +232,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
                     onOpenNewMonth();
                     if (inMobileDrawer) onCloseMobile();
                   }}
-                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer ${
                     isDark
                       ? 'bg-blue-950/50 hover:bg-blue-900/60 border-blue-800/60 text-blue-300'
                       : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
