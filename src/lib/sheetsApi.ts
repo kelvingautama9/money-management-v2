@@ -360,9 +360,11 @@ export function parseSheetGridData(
 ): { transactions: Transaction[]; summary: SheetSummary } {
   const transactions: Transaction[] = [];
   const summary: SheetSummary = {
+    accountNames: [],
     accountBalances: {},
     accountSpendPercents: {}
   };
+  const seenAccountClean = new Set<string>();
 
   if (!rows || rows.length === 0) {
     return { transactions, summary };
@@ -510,13 +512,26 @@ export function parseSheetGridData(
       // Section terminator
       if (
         !accCell ||
-        accCellLower.startsWith('total pemasukan') ||
+        accCellLower.startsWith('total') ||
+        accCellLower.startsWith('subtotal') ||
+        accCellLower.startsWith('grand total') ||
         accCellLower.startsWith('dana darurat') ||
         accCellLower.startsWith('jenis budgeting') ||
         accCellLower.startsWith('target bulanan')
       ) {
         readingAccountSection = false;
-      } else {
+      } else if (
+        accCellLower !== 'nama akun' &&
+        accCellLower !== 'rekening' &&
+        accCellLower !== 'akun' &&
+        !accCellLower.includes('dompet & rekening')
+      ) {
+        const cleanKey = accCellLower.replace(/[^a-z0-9]/g, '');
+        if (cleanKey && !seenAccountClean.has(cleanKey)) {
+          seenAccountClean.add(cleanKey);
+          summary.accountNames?.push(accCell);
+        }
+
         // Look for balance in adjacent columns (c+1, c+2, c+3)
         let rawSaldo = row[accountColIndex + 1];
         if ((rawSaldo === undefined || rawSaldo === '') && row[accountColIndex + 2] !== undefined) {
@@ -528,8 +543,6 @@ export function parseSheetGridData(
           if (summary.accountBalances) {
             summary.accountBalances[accCell] = balance;
             summary.accountBalances[accCellLower] = balance;
-            // Also store clean stripped key (e.g. "bca", "bankbca", "seabank")
-            const cleanKey = accCellLower.replace(/[^a-z0-9]/g, '');
             if (cleanKey) {
               summary.accountBalances[cleanKey] = balance;
             }
@@ -540,6 +553,9 @@ export function parseSheetGridData(
             const pct = parsePercentageCell(rawSpendPct);
             summary.accountSpendPercents[accCell] = pct;
             summary.accountSpendPercents[accCellLower] = pct;
+            if (cleanKey) {
+              summary.accountSpendPercents[cleanKey] = pct;
+            }
           }
         }
       }
@@ -986,36 +1002,28 @@ export function parseSheetGridData(
 
   if (summary.accountBalances && Object.keys(summary.accountBalances).length > 0) {
     const balances = summary.accountBalances;
-    const recognizedAccounts = [
-      'bank bca',
-      'seabank',
-      'blu bca - savings',
-      'investasi',
-      'allo bank',
-      'jago-transport',
-      'jago-entertainment',
-      'blu bca - date',
-      'blu bca - social',
-      'cash'
-    ];
-
     const seenKeys = new Set<string>();
-    for (const acc of recognizedAccounts) {
-      const clean = acc.replace(/[^a-z0-9]/g, '');
-      const val = balances[acc] ?? balances[clean];
-      if (typeof val === 'number') {
-        if (acc.includes('invest')) {
-          accountTableInvest += val;
-        } else {
-          accountTableLiquid += val;
+
+    // Priority 1: Iterate over exact parsed accountNames from Nama Akun table (supports ANY renamed/custom wallet)
+    if (summary.accountNames && summary.accountNames.length > 0) {
+      for (const acc of summary.accountNames) {
+        const lower = acc.toLowerCase().trim();
+        const clean = lower.replace(/[^a-z0-9]/g, '');
+        if (!clean || seenKeys.has(clean)) continue;
+        const val = balances[acc] ?? balances[lower] ?? balances[clean];
+        if (typeof val === 'number') {
+          seenKeys.add(clean);
+          if (lower.includes('invest') || lower.includes('pluang') || lower.includes('bibit') || lower.includes('binance')) {
+            accountTableInvest += val;
+          } else {
+            accountTableLiquid += val;
+          }
+          hasAccountTableBalances = true;
         }
-        hasAccountTableBalances = true;
-        seenKeys.add(acc);
-        seenKeys.add(clean);
       }
     }
 
-    // If user has custom account names in their Nama Akun table, sum them cleanly without double-counting aliases or subtotals
+    // Fallback: Deduplicate raw balance keys if accountNames wasn't populated
     if (!hasAccountTableBalances) {
       Object.entries(balances).forEach(([k, v]) => {
         const lowerK = k.toLowerCase().trim();
@@ -1085,6 +1093,191 @@ export function parseSheetGridData(
   summary.hasRealActivity = hasRealAset || hasRealTx || hasAccountTableBalances;
 
   return { transactions, summary };
+}
+
+/**
+ * Normalizes a wallet/account name for case-insensitive, punctuation-tolerant comparison.
+ * e.g. "Jago-Listrik" and "Jago - Listrik" both normalize to "jagolistrik".
+ */
+export function normalizeAccountKey(name: string): string {
+  return (name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Smartly extracts the latest active wallet/account names directly from Google Sheets data:
+ * 1. Column C ("Akun") Data Validation dropdown (`summary.dropdownAccounts`) — authoritative source when available
+ * 2. Ordered rows from the sheet's "Nama Akun" table (`summary.accountNames`)
+ * 3. Real single-wallet names used in Column C ("Akun") of `transactions`
+ * Strictly ignores multi-wallet comma-joined strings (e.g. from "Jenis Spending" / TEXTJOIN formulas).
+ * Only falls back to `fallbackAccounts` if the sheet has no detected accounts at all.
+ */
+export function extractDynamicAccountNames(
+  summary?: SheetSummary,
+  transactions?: Transaction[],
+  fallbackAccounts: string[] = []
+): string[] {
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+
+  const isIgnoredLabel = (raw: string): boolean => {
+    const trimmed = raw.trim();
+    const lower = trimmed.toLowerCase();
+    return (
+      !trimmed ||
+      trimmed === '-' ||
+      trimmed.includes(',') ||
+      lower === 'akun' ||
+      lower === 'nama akun' ||
+      lower === 'rekening' ||
+      lower === 'sumber wallet' ||
+      lower === 'wallet' ||
+      lower.startsWith('total') ||
+      lower.startsWith('subtotal') ||
+      lower.startsWith('grand total')
+    );
+  };
+
+  const addIfNew = (raw: string) => {
+    const trimmed = (raw || '').trim();
+    if (isIgnoredLabel(trimmed)) return;
+    const key = normalizeAccountKey(trimmed);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    ordered.push(trimmed);
+  };
+
+  // Collect ordered names from Nama Akun table (or legacy accountBalances)
+  const tableNames: string[] = [];
+  if (summary?.accountNames && summary.accountNames.length > 0) {
+    summary.accountNames.forEach((n) => {
+      if (!isIgnoredLabel(n)) tableNames.push(n.trim());
+    });
+  } else if (summary?.accountBalances && Object.keys(summary.accountBalances).length > 0) {
+    const bestByClean = new Map<string, string>();
+    Object.keys(summary.accountBalances).forEach((rawKey) => {
+      const trimmed = rawKey.trim();
+      if (isIgnoredLabel(trimmed)) return;
+      const clean = normalizeAccountKey(trimmed);
+      if (!clean) return;
+      const existing = bestByClean.get(clean);
+      const score = (s: string) =>
+        (/[A-Z]/.test(s) ? 4 : 0) + (/[\s-]/.test(s) ? 2 : 0) + s.length * 0.01;
+      if (!existing || score(trimmed) > score(existing)) {
+        bestByClean.set(clean, trimmed);
+      }
+    });
+    bestByClean.forEach((displayName) => tableNames.push(displayName));
+  }
+
+  const dropdownList = (summary?.dropdownAccounts || [])
+    .map((n) => (n || '').trim())
+    .filter((n) => !isIgnoredLabel(n));
+
+  if (dropdownList.length > 0) {
+    // Authoritative mode: use Column C dropdown list, preserving Nama Akun display ordering first
+    const dropdownKeyMap = new Map<string, string>();
+    dropdownList.forEach((d) => {
+      const k = normalizeAccountKey(d);
+      if (k && !dropdownKeyMap.has(k)) dropdownKeyMap.set(k, d);
+    });
+
+    tableNames.forEach((tName) => {
+      const k = normalizeAccountKey(tName);
+      const exactDropdownLabel = dropdownKeyMap.get(k);
+      if (exactDropdownLabel) {
+        addIfNew(exactDropdownLabel);
+      }
+    });
+
+    // Append any remaining dropdown wallets (e.g. newly added/renamed like Jago-Listrik)
+    dropdownList.forEach(addIfNew);
+  } else {
+    // Public/gviz mode (no OAuth metadata): use Nama Akun table rows
+    tableNames.forEach(addIfNew);
+  }
+
+  // Always include real single-wallet names used in Transaction Column C (Akun)
+  if (Array.isArray(transactions) && transactions.length > 0) {
+    transactions.forEach((tx) => {
+      if (tx?.akun) {
+        addIfNew(tx.akun);
+      }
+    });
+  }
+
+  if (ordered.length > 0) {
+    return ordered;
+  }
+
+  return fallbackAccounts;
+}
+
+/**
+ * Reads the exact Data Validation dropdown options configured on Column C ("Akun")
+ * of a Google Sheet tab via the Sheets API (supports ONE_OF_LIST and ONE_OF_RANGE).
+ */
+export async function fetchColumnCDropdownAccounts(
+  spreadsheetId: string,
+  sheetName: string,
+  accessToken?: string | null
+): Promise<string[]> {
+  const cleanId = extractSpreadsheetId(spreadsheetId);
+  if (!cleanId || !sheetName || !accessToken) return [];
+
+  try {
+    const safeRange = formatSheetRange(sheetName, 'C2:C15');
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      cleanId
+    )}?ranges=${encodeURIComponent(safeRange)}&fields=sheets.data.rowData.values.dataValidation`;
+
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (!res.ok) return [];
+
+    const data = await res.json();
+    const rowData = data?.sheets?.[0]?.data?.[0]?.rowData;
+    if (!Array.isArray(rowData)) return [];
+
+    for (const row of rowData) {
+      const dv = row?.values?.[0]?.dataValidation;
+      const condType = dv?.condition?.type;
+      const values = dv?.condition?.values;
+      if (!Array.isArray(values) || values.length === 0) continue;
+
+      if (condType === 'ONE_OF_LIST') {
+        const list = values
+          .map((v: any) => String(v?.userEnteredValue || '').trim())
+          .filter((v: string) => Boolean(v) && !v.includes(','));
+        if (list.length > 0) return Array.from(new Set(list));
+      } else if (condType === 'ONE_OF_RANGE') {
+        const rangeFormula = String(values[0]?.userEnteredValue || '').replace(/^=/, '').trim();
+        if (rangeFormula) {
+          const refRange = rangeFormula.includes('!')
+            ? rangeFormula
+            : formatSheetRange(sheetName, rangeFormula);
+          const refUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+            cleanId
+          )}/values/${encodeURIComponent(refRange)}`;
+          const refRes = await fetch(refUrl, {
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          if (refRes.ok) {
+            const refData = await refRes.json();
+            const flat = (refData?.values || [])
+              .flat()
+              .map((v: any) => String(v || '').trim())
+              .filter((v: string) => Boolean(v) && !v.includes(','));
+            if (flat.length > 0) return Array.from(new Set(flat));
+          }
+        }
+      }
+    }
+  } catch (e) {
+    // Silent fallback when metadata lookup is unavailable
+  }
+
+  return [];
 }
 
 export class SheetsApiError extends Error {

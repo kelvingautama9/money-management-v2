@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { BankLogo } from './BankLogo';
 import { ConfirmationModal } from './ConfirmationModal';
 import { GlassSettings, AccountBalance, Transaction } from '../types';
@@ -35,8 +35,19 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
   onEditAccount,
   onDeleteAccount
 }) => {
-  const [fromAcc, setFromAcc] = useState('Bank BCA');
-  const [toAcc, setToAcc] = useState('Jago-Transport');
+  const [fromAcc, setFromAcc] = useState(() => accounts[0]?.nama || 'Bank BCA');
+  const [toAcc, setToAcc] = useState(() => accounts[1]?.nama || accounts[0]?.nama || 'Seabank');
+
+  useEffect(() => {
+    if (accounts.length === 0) return;
+    const names = accounts.map((a) => a.nama);
+    if (!names.includes(fromAcc)) {
+      setFromAcc(names[0]);
+    }
+    if (!names.includes(toAcc)) {
+      setToAcc(names.find((n) => n !== (names.includes(fromAcc) ? fromAcc : names[0])) || names[0]);
+    }
+  }, [accounts, fromAcc, toAcc]);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);

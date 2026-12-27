@@ -46,6 +46,9 @@ import {
   getSpreadsheetSheetTitles,
   formatSheetRange,
   parseSheetGridData,
+  extractDynamicAccountNames,
+  fetchColumnCDropdownAccounts,
+  normalizeAccountKey,
   syncRenameAccountInSheet,
   syncAddAccountToSheet,
   syncDeleteAccountFromSheet,
@@ -311,12 +314,8 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          if (!parsed.some((a: string) => a.toLowerCase().includes('social'))) {
-            const merged = [...parsed, 'Blu BCA - Social'];
-            localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(merged));
-            return merged;
-          }
-          return parsed;
+          const sanitized = parsed.filter((a: unknown) => typeof a === 'string' && a.trim() !== '' && !a.includes(','));
+          if (sanitized.length > 0) return sanitized;
         }
       }
     } catch (e) {}
@@ -626,40 +625,36 @@ export default function App() {
     });
   }, [customBudgets, transactions, activeSummary, isZeroState]);
 
-  // 4. Dynamic Account Balances (Calculated from transactions and Google Sheet summary)
+  // 4. Dynamic Account Names & Balances (Always reads latest wallet names from Google Sheets)
+  const effectiveAccountNames: string[] = useMemo(() => {
+    if (isZeroState) return [];
+    return extractDynamicAccountNames(activeSummary, transactions, customAccountsList);
+  }, [isZeroState, activeSummary, transactions, customAccountsList]);
+
   const accounts: AccountBalance[] = useMemo(() => {
     if (isZeroState) {
       return [];
     }
-    const accountNames = customAccountsList;
+    const accountNames = effectiveAccountNames;
 
     return accountNames.map((accName) => {
-      // 1. Flexible lookup in activeSummary.accountBalances
+      const cleanAcc = normalizeAccountKey(accName);
+
+      // 1. Exact & normalized lookup in activeSummary.accountBalances (zero cross-pocket collision)
       let sheetBalance: number | undefined = undefined;
       if (activeSummary?.accountBalances) {
         const balances = activeSummary.accountBalances;
         if (typeof balances[accName] === 'number') {
           sheetBalance = balances[accName];
-        } else {
-          const cleanAcc = accName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        } else if (typeof balances[accName.toLowerCase()] === 'number') {
+          sheetBalance = balances[accName.toLowerCase()];
+        } else if (cleanAcc && typeof balances[cleanAcc] === 'number') {
+          sheetBalance = balances[cleanAcc];
+        } else if (cleanAcc) {
           for (const [k, v] of Object.entries(balances)) {
-            const cleanK = k.toLowerCase().replace(/[^a-z0-9]/g, '');
-            if (
-              cleanK === cleanAcc ||
-              (cleanAcc.includes('bca') && cleanK.includes('bca') && !cleanAcc.includes('blu') && !cleanK.includes('blu')) ||
-              (cleanAcc.includes('seabank') && cleanK.includes('seabank')) ||
-              (cleanAcc.includes('investasi') && cleanK.includes('investasi')) ||
-              (cleanAcc.includes('allo') && cleanK.includes('allo')) ||
-              (cleanAcc.includes('transport') && cleanK.includes('transport')) ||
-              (cleanAcc.includes('entertainment') && cleanK.includes('entertainment')) ||
-              (cleanAcc.includes('date') && cleanK.includes('date')) ||
-              (cleanAcc.includes('social') && cleanK.includes('social')) ||
-              (cleanAcc.includes('cash') && cleanK.includes('cash'))
-            ) {
-              if (typeof v === 'number') {
-                sheetBalance = v;
-                break;
-              }
+            if (typeof v === 'number' && normalizeAccountKey(k) === cleanAcc) {
+              sheetBalance = v;
+              break;
             }
           }
         }
@@ -671,11 +666,13 @@ export default function App() {
         const pcts = activeSummary.accountSpendPercents;
         if (typeof pcts[accName] === 'number') {
           sheetSpendPct = pcts[accName];
-        } else {
-          const cleanAcc = accName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        } else if (typeof pcts[accName.toLowerCase()] === 'number') {
+          sheetSpendPct = pcts[accName.toLowerCase()];
+        } else if (cleanAcc && typeof pcts[cleanAcc] === 'number') {
+          sheetSpendPct = pcts[cleanAcc];
+        } else if (cleanAcc) {
           for (const [k, v] of Object.entries(pcts)) {
-            const cleanK = k.toLowerCase().replace(/[^a-z0-9]/g, '');
-            if (cleanK === cleanAcc) {
+            if (typeof v === 'number' && normalizeAccountKey(k) === cleanAcc) {
               sheetSpendPct = v;
               break;
             }
@@ -683,9 +680,14 @@ export default function App() {
         }
       }
 
+      const matchesAccount = (txAkun: string) => {
+        const cleanTx = normalizeAccountKey(txAkun);
+        return cleanTx !== '' && cleanTx === cleanAcc;
+      };
+
       const startingRow = transactions.find(
         (t) =>
-          t.akun.toLowerCase() === accName.toLowerCase() &&
+          matchesAccount(t.akun) &&
           (t.tipe === 'Saldo Bulan Lalu' || t.kategori.toLowerCase().includes('saldo awal'))
       );
       const startingBalance = startingRow ? startingRow.jumlah : 0;
@@ -693,7 +695,7 @@ export default function App() {
       if (sheetBalance !== undefined) {
         const totalSaldo = sheetBalance; // CAN BE NEGATIVE (e.g. BCA minus)
         const accExpenses = transactions
-          .filter((t) => t.akun.toLowerCase().includes(accName.toLowerCase()) && t.tipe === 'Expense')
+          .filter((t) => matchesAccount(t.akun) && t.tipe === 'Expense')
           .reduce((sum, t) => sum + t.jumlah, 0);
         const spendPercent =
           sheetSpendPct !== undefined
@@ -711,23 +713,23 @@ export default function App() {
 
       // 2. Otherwise calculate dynamically from month transactions
       const accIncome = transactions
-        .filter((t) => t.akun.toLowerCase() === accName.toLowerCase() && t.tipe === 'Income')
+        .filter((t) => matchesAccount(t.akun) && t.tipe === 'Income')
         .reduce((sum, t) => sum + t.jumlah, 0);
 
       const accTransfersIn = transactions
-        .filter((t) => t.akun.toLowerCase() === accName.toLowerCase() && t.tipe === 'Transfer Masuk')
+        .filter((t) => matchesAccount(t.akun) && t.tipe === 'Transfer Masuk')
         .reduce((sum, t) => sum + t.jumlah, 0);
 
       const accTransfersOut = transactions
-        .filter((t) => t.akun.toLowerCase() === accName.toLowerCase() && t.tipe === 'Transfer Keluar')
+        .filter((t) => matchesAccount(t.akun) && t.tipe === 'Transfer Keluar')
         .reduce((sum, t) => sum + t.jumlah, 0);
 
       const accExpenses = transactions
-        .filter((t) => t.akun.toLowerCase() === accName.toLowerCase() && t.tipe === 'Expense')
+        .filter((t) => matchesAccount(t.akun) && t.tipe === 'Expense')
         .reduce((sum, t) => sum + t.jumlah, 0);
 
       // Clean, deterministic balance: starting + inflows - outflows
-      let totalSaldo = startingBalance + accIncome + accTransfersIn - accTransfersOut - accExpenses;
+      const totalSaldo = startingBalance + accIncome + accTransfersIn - accTransfersOut - accExpenses;
 
       const totalInflow = startingBalance + accIncome + accTransfersIn;
       const spendPercent =
@@ -742,7 +744,7 @@ export default function App() {
         spendBulanIniPercent: spendPercent
       };
     });
-  }, [transactions, activeSummary, sheetName, user, customAccountsList]);
+  }, [transactions, activeSummary, sheetName, user, effectiveAccountNames, isZeroState]);
 
   // 5. Emergency Fund Metrics (derived from active month summary H19:J21 or accounts)
   const emergencyFund: EmergencyFund = useMemo(() => {
@@ -1112,31 +1114,38 @@ export default function App() {
     const totalOut = transactions
       .filter((t) => t.tipe === 'Expense')
       .reduce((s, t) => s + t.jumlah, 0);
+    const findWalletByHint = (keywords: string[], fallback: string) => {
+      for (const kw of keywords) {
+        const hit = effectiveAccountNames.find((a) => a.toLowerCase().includes(kw));
+        if (hit) return hit;
+      }
+      return effectiveAccountNames[0] || fallback;
+    };
     const definitions: Array<{ jenis: string; match: (cat: string) => boolean; defaultWallet: string }> = [
       {
         jenis: 'Uang Bulanan',
         match: (c) => c === 'uang bulanan' || c.includes('uang bulanan') || c.includes('belanja'),
-        defaultWallet: 'Bank BCA'
+        defaultWallet: findWalletByHint(['bank bca', 'bca'], 'Bank BCA')
       },
       {
         jenis: 'Jajan',
         match: (c) => c === 'jajan' || c.includes('jajan') || c.includes('makan'),
-        defaultWallet: 'Allo Bank'
+        defaultWallet: findWalletByHint(['jajan', 'bank bca', 'bca'], 'Bank BCA')
       },
       {
         jenis: 'Transport',
         match: (c) => c.includes('transport') || c.includes('bensin'),
-        defaultWallet: 'Jago-Transport'
+        defaultWallet: findWalletByHint(['transport', 'jago'], 'Jago-Transport')
       },
       {
         jenis: 'Listrik',
         match: (c) => c.includes('listrik'),
-        defaultWallet: 'Bank BCA'
+        defaultWallet: findWalletByHint(['listrik', 'pln', 'jago'], 'Bank BCA')
       },
       {
         jenis: 'Entertainment',
         match: (c) => c.includes('entertainment') || c.includes('hiburan'),
-        defaultWallet: 'Jago-Entertainment'
+        defaultWallet: findWalletByHint(['entertainment', 'hiburan', 'jago'], 'Jago-Entertainment')
       }
     ];
     return definitions.map((def) => {
@@ -1153,7 +1162,7 @@ export default function App() {
         sumberWallet: wallet
       };
     });
-  }, [activeSummary, transactions, isZeroState]);
+  }, [activeSummary, transactions, isZeroState, effectiveAccountNames]);
 
   const activeTransactions = useMemo(() => (isZeroState ? [] : transactions), [isZeroState, transactions]);
   const activeAssets = useMemo(() => (isZeroState ? [] : assets), [isZeroState, assets]);
@@ -1345,17 +1354,31 @@ export default function App() {
     if (cleanId && !cleanId.startsWith('1x_SheetsID')) {
       try {
         setIsSyncing(true);
-        // Fetch A1:T500 to capture all transaction records and summary metrics (including columns O..S)
+        // Fetch A1:T500 + Column C dropdown Data Validation in parallel
         const safeRange = formatSheetRange(cleanTarget, 'A1:T500');
-        const rows = await fetchSheetValues(cleanId, safeRange, token);
+        const [rows, dropdownAccounts] = await Promise.all([
+          fetchSheetValues(cleanId, safeRange, token),
+          fetchColumnCDropdownAccounts(cleanId, cleanTarget, token)
+        ]);
         if (rows && rows.length > 0) {
           const { transactions: parsedRows, summary } = parseSheetGridData(rows, cleanTarget);
+          if (dropdownAccounts.length > 0) {
+            summary.dropdownAccounts = dropdownAccounts;
+          }
 
           setTransactions(parsedRows);
           markSyncedNow();
           try {
             localStorage.setItem(`kelvin_financial_txs_${cleanTarget}`, JSON.stringify(parsedRows));
           } catch (e) {}
+
+          const syncedAccounts = extractDynamicAccountNames(summary, parsedRows);
+          if (syncedAccounts.length > 0) {
+            setCustomAccountsList(syncedAccounts);
+            try {
+              localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(syncedAccounts));
+            } catch (e) {}
+          }
 
           if (
             summary.totalAset ||
@@ -1805,16 +1828,31 @@ export default function App() {
         // 1. Refresh Investing Journal Tab silently
         await handleRefreshInvestingTrades(cleanId, true);
 
-        // 2. Refresh Active Monthly Sheet silently
+        // 2. Refresh Active Monthly Sheet silently (including Column C dropdown validation)
         if (sheetName && !sheetName.toUpperCase().includes('INVEST')) {
           const safeRange = formatSheetRange(sheetName, 'A1:T500');
-          const rows = await fetchSheetValues(cleanId, safeRange, token);
+          const [rows, dropdownAccounts] = await Promise.all([
+            fetchSheetValues(cleanId, safeRange, token),
+            fetchColumnCDropdownAccounts(cleanId, sheetName, token)
+          ]);
           if (rows && rows.length > 0) {
             const { transactions: parsedRows, summary } = parseSheetGridData(rows, sheetName);
+            if (dropdownAccounts.length > 0) {
+              summary.dropdownAccounts = dropdownAccounts;
+            }
             setTransactions(parsedRows);
             try {
               localStorage.setItem(`kelvin_financial_txs_${sheetName}`, JSON.stringify(parsedRows));
             } catch (e) {}
+
+            const syncedAccounts = extractDynamicAccountNames(summary, parsedRows);
+            if (syncedAccounts.length > 0) {
+              setCustomAccountsList(syncedAccounts);
+              try {
+                localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(syncedAccounts));
+              } catch (e) {}
+            }
+
             if (
               summary.totalAset ||
               summary.totalInvestment ||
@@ -1841,6 +1879,9 @@ export default function App() {
         // Silent background refresh ignore transient network errors
       }
     };
+
+    // Immediate silent sync on mount/tab change so manual Google Sheet edits reflect right away
+    runSilentBackgroundRefresh();
 
     // 30-second interval as requested
     const interval = setInterval(runSilentBackgroundRefresh, 30000);
@@ -1902,9 +1943,17 @@ export default function App() {
                    const updated = { ...prev };
                    Object.entries(batchData).forEach(([tabKey, parsed]) => {
                      if (parsed.summary) {
-                       updated[tabKey] = parsed.summary;
-                       updated[tabKey.toUpperCase()] = parsed.summary;
-                       updated[tabKey.toLowerCase()] = parsed.summary;
+                       const existingDropdown =
+                         updated[tabKey]?.dropdownAccounts ||
+                         updated[tabKey.toUpperCase()]?.dropdownAccounts ||
+                         updated[tabKey.toLowerCase()]?.dropdownAccounts;
+                       const mergedSummary =
+                         existingDropdown && !parsed.summary.dropdownAccounts
+                           ? { ...parsed.summary, dropdownAccounts: existingDropdown }
+                           : parsed.summary;
+                       updated[tabKey] = mergedSummary;
+                       updated[tabKey.toUpperCase()] = mergedSummary;
+                       updated[tabKey.toLowerCase()] = mergedSummary;
                      }
                      if (parsed.transactions && parsed.transactions.length > 0) {
                        try {
@@ -1925,17 +1974,31 @@ export default function App() {
          console.warn('Could not refresh remote sheet titles:', e);
        }
 
-      // 2. Fetch grid data A1:T500 to capture all transactions and summary metrics (including columns O..S)
+      // 2. Fetch grid data A1:T500 + Column C dropdown Data Validation in parallel
       const safeRange = formatSheetRange(activeSheetName, 'A1:T500');
-      const rows = await fetchSheetValues(cleanId, safeRange, token);
+      const [rows, dropdownAccounts] = await Promise.all([
+        fetchSheetValues(cleanId, safeRange, token),
+        fetchColumnCDropdownAccounts(cleanId, activeSheetName, token)
+      ]);
       if (rows && rows.length > 0) {
         const { transactions: parsedRows, summary } = parseSheetGridData(rows, activeSheetName);
+        if (dropdownAccounts.length > 0) {
+          summary.dropdownAccounts = dropdownAccounts;
+        }
 
         setTransactions(parsedRows);
         markSyncedNow();
         try {
           localStorage.setItem(`kelvin_financial_txs_${activeSheetName}`, JSON.stringify(parsedRows));
         } catch (e) {}
+
+        const syncedAccounts = extractDynamicAccountNames(summary, parsedRows);
+        if (syncedAccounts.length > 0) {
+          setCustomAccountsList(syncedAccounts);
+          try {
+            localStorage.setItem('kelvin_financial_accounts_list', JSON.stringify(syncedAccounts));
+          } catch (e) {}
+        }
 
         if (
           summary.totalAset ||
@@ -2809,7 +2872,7 @@ export default function App() {
                       currentSheetName={sheetName}
                       onSelectMonth={handleSelectMonth}
                       availableSheets={availableSheets}
-                      availableAccounts={customAccountsList}
+                      availableAccounts={effectiveAccountNames}
                     />
                   )}
 

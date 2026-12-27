@@ -127,6 +127,8 @@ export interface SheetSummary {
   sourceCell?: string;
   sourceMethod?: 'cell_anchor' | 'account_table' | 'component_sum' | 'transactions';
   hasRealActivity?: boolean;
+  accountNames?: string[];
+  dropdownAccounts?: string[];
   accountBalances?: Record<string, number>;
   accountSpendPercents?: Record<string, number>;
   emergencyFund?: Partial<EmergencyFund>;

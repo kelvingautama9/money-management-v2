@@ -70,8 +70,10 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   const [wizardError, setWizardError] = useState<string | null>(null);
 
   const accountOptions = useMemo(() => {
-    const merged = [...(availableAccounts || []), ...AVAILABLE_ACCOUNTS];
-    return Array.from(new Set(merged.filter(Boolean)));
+    if (availableAccounts && availableAccounts.length > 0) {
+      return Array.from(new Set(availableAccounts.filter(Boolean)));
+    }
+    return Array.from(new Set(AVAILABLE_ACCOUNTS.filter(Boolean)));
   }, [availableAccounts]);
 
   // Form state inside Popup
@@ -174,15 +176,40 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   const handleSelectCategory = (kat: string) => {
     triggerHaptic('selection');
     setSelectedCategory(kat);
-    if (kat === 'Listrik') setSelectedAccount('Allo Bank');
-    else if (kat === 'Transport') setSelectedAccount('Jago-Transport');
-    else if (kat === 'Entertainment') setSelectedAccount('Jago-Entertainment');
-    else if (kat === 'Investment') setSelectedAccount('Investasi');
-    else if (kat === 'Dana Darurat') setSelectedAccount('Blu BCA - Savings');
-    else if (kat === 'Social') setSelectedAccount('Blu BCA - Social');
-    else if (kat === 'Dating') setSelectedAccount('Blu BCA - Date');
-    else if (kat === 'Salary') {
-      setSelectedAccount('Bank BCA');
+
+    const pickAccount = (keywords: string[]) => {
+      for (const kw of keywords) {
+        const match = accountOptions.find((a) => a.toLowerCase().includes(kw));
+        if (match) return match;
+      }
+      return undefined;
+    };
+
+    const katLower = kat.toLowerCase();
+    if (katLower.includes('listrik')) {
+      const target = pickAccount(['listrik', 'pln', 'jago', 'allo']);
+      if (target) setSelectedAccount(target);
+    } else if (katLower.includes('transport')) {
+      const target = pickAccount(['transport', 'jago']);
+      if (target) setSelectedAccount(target);
+    } else if (katLower.includes('entertainment') || katLower.includes('hiburan')) {
+      const target = pickAccount(['entertainment', 'hiburan', 'jago']);
+      if (target) setSelectedAccount(target);
+    } else if (katLower.includes('invest')) {
+      const target = pickAccount(['invest', 'pluang', 'bibit', 'stockbit']);
+      if (target) setSelectedAccount(target);
+    } else if (katLower.includes('darurat')) {
+      const target = pickAccount(['darurat', 'seabank', 'savings']);
+      if (target) setSelectedAccount(target);
+    } else if (katLower.includes('social')) {
+      const target = pickAccount(['social']);
+      if (target) setSelectedAccount(target);
+    } else if (katLower.includes('dating') || katLower.includes('date')) {
+      const target = pickAccount(['date', 'dating']);
+      if (target) setSelectedAccount(target);
+    } else if (katLower.includes('salary') || katLower.includes('gaji')) {
+      const target = pickAccount(['bank bca', 'bca']) || accountOptions[0];
+      if (target) setSelectedAccount(target);
       setSelectedType('Income');
     }
   };
