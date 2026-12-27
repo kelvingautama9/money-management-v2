@@ -11,6 +11,7 @@ import {
   SpendingBreakdownItem
 } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
+import { parseMonthTab, isUtilitySheetTab } from '../lib/dateUtils';
 import { triggerHaptic } from '../lib/haptics';
 import { RingkasanLineChart } from './RingkasanLineChart';
 import { BankLogo } from './BankLogo';
@@ -204,48 +205,41 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
     };
   }, [cashStandbyDanaDarurat, totalPengeluaran, saveRatio, spendRatio, budgets, totalAset, totalInvestment]);
 
-  // Dynamic MoM growth calculation across all detected Google Sheet month tabs
+  // Dynamic MoM growth calculation across all detected Google Sheet month tabs (multi-year aware)
   const momGrowth = useMemo(() => {
-    const monthOrder: Record<string, number> = {
-      januari: 1, jan: 1, februari: 2, feb: 2, maret: 3, mar: 3, april: 4, apr: 4,
-      mei: 5, may: 5, juni: 6, jun: 6, juli: 7, jul: 7, agustus: 8, agu: 8, ags: 8, aug: 8,
-      september: 9, sep: 9, sept: 9, oktober: 10, okt: 10, oct: 10, november: 11, nov: 11, desember: 12, des: 12, dec: 12
-    };
-    const getIdx = (s: string) => {
-      const c = (s || '').toLowerCase().replace(/[^a-z]/g, '');
-      for (const [k, v] of Object.entries(monthOrder)) {
-        if (c === k || c.startsWith(k)) return v;
-      }
-      return 99;
-    };
+    const currParsed = parseMonthTab(currentMonthSheet);
+    const tabs = Array.from(new Set([...(availableSheets || []), currentMonthSheet])).filter(
+      (t) => t && !isUtilitySheetTab(t)
+    );
 
-    const currIdx = getIdx(currentMonthSheet);
-    const tabs = Array.from(new Set([...(availableSheets || []), currentMonthSheet])).filter((t) => {
-      const u = (t || '').toUpperCase().trim();
-      return u && u !== 'INVESTMENT' && u !== 'INVESTING' && u !== 'PREVIEW';
-    });
-
-    const points: Array<{ order: number; val: number; isCurr: boolean }> = [];
+    const points: Array<{ sortKey: number; val: number; isCurr: boolean }> = [];
     const seen = new Set<number>();
 
     tabs.forEach((tab) => {
-      const idx = getIdx(tab);
-      if (idx !== 99 && seen.has(idx)) return;
-      const isCurr = tab.toLowerCase() === (currentMonthSheet || '').toLowerCase() || (idx !== 99 && idx === currIdx);
+      const parsed = parseMonthTab(tab);
+      if (!parsed.isValidMonth || seen.has(parsed.sortKey)) return;
+      const isCurr =
+        tab.toLowerCase().trim() === (currentMonthSheet || '').toLowerCase().trim() ||
+        (currParsed.isValidMonth && parsed.sortKey === currParsed.sortKey);
       let val = isCurr && totalAset !== 0 ? totalAset : 0;
       if (val === 0) {
-        const sum = sheetSummaries?.[tab] || sheetSummaries?.[tab.toUpperCase()] || sheetSummaries?.[tab.toLowerCase()];
+        const sum =
+          sheetSummaries?.[tab] ||
+          sheetSummaries?.[tab.toUpperCase()] ||
+          sheetSummaries?.[tab.toLowerCase()];
         if (sum) {
-          val = Number(sum.totalAset) || ((Number(sum.cashStandbyDanaDarurat) || 0) + (Number(sum.totalInvestment) || 0));
+          val =
+            Number(sum.totalAset) ||
+            (Number(sum.cashStandbyDanaDarurat) || 0) + (Number(sum.totalInvestment) || 0);
         }
       }
       if (val !== 0) {
-        if (idx !== 99) seen.add(idx);
-        points.push({ order: idx, val, isCurr });
+        seen.add(parsed.sortKey);
+        points.push({ sortKey: parsed.sortKey, val, isCurr });
       }
     });
 
-    points.sort((a, b) => a.order - b.order);
+    points.sort((a, b) => a.sortKey - b.sortKey);
     if (points.length >= 2) {
       const activePos = points.findIndex((p) => p.isCurr);
       const targetPos = activePos >= 1 ? activePos : points.length - 1;

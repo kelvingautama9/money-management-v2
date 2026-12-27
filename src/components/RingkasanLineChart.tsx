@@ -5,6 +5,7 @@ import { ChartConfig, ChartContainer, ChartTooltip } from '@/components/ui/line-
 import { TrendingUp, TrendingDown } from 'lucide-react';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from 'recharts';
 import { formatRupiah } from '../lib/sheetsApi';
+import { parseMonthTab, isUtilitySheetTab } from '../lib/dateUtils';
 import { InvestmentHistory, Transaction, SheetSummary } from '../types';
 
 interface RingkasanLineChartProps {
@@ -23,78 +24,21 @@ interface RingkasanLineChartProps {
   onNavigate?: (page: any) => void;
 }
 
-const MONTH_ORDER: Record<string, number> = {
-  januari: 1, jan: 1,
-  februari: 2, feb: 2,
-  maret: 3, mar: 3,
-  april: 4, apr: 4,
-  mei: 5, may: 5,
-  juni: 6, jun: 6,
-  juli: 7, jul: 7,
-  agustus: 8, agu: 8, ags: 8, aug: 8,
-  september: 9, sep: 9, sept: 9,
-  oktober: 10, okt: 10, oct: 10,
-  november: 11, nov: 11,
-  desember: 12, des: 12, dec: 12
-};
-
-/**
- * Extracts year (if specified in tab name e.g. "Januari 2027") and month index (1..12)
- * so cross-year tabs sort accurately and never collide.
- */
 function parseMonthAndYear(name: string): { year: number; month: number; sortKey: number } {
-  const raw = (name || '').trim();
-  const yearMatch = raw.match(/\b(20\d{2})\b/);
-  const year = yearMatch ? parseInt(yearMatch[1], 10) : 2026;
-  const cleanAlpha = raw.toLowerCase().replace(/[^a-z]/g, '');
-
-  let month = 99;
-  if (cleanAlpha) {
-    for (const [k, v] of Object.entries(MONTH_ORDER)) {
-      if (cleanAlpha === k || cleanAlpha.startsWith(k)) {
-        month = v;
-        break;
-      }
-    }
-  }
-  const sortKey = month !== 99 ? year * 100 + month : 999999;
-  return { year, month, sortKey };
+  const p = parseMonthTab(name);
+  return { year: p.year, month: p.month, sortKey: p.sortKey };
 }
 
 function formatMonthLabel(name: string): string {
-  const clean = (name || '').trim();
-  const { year, month } = parseMonthAndYear(clean);
-  const fullNames = [
-    '',
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember'
-  ];
-  if (month >= 1 && month <= 12) {
-    return /\b20\d{2}\b/.test(clean) ? `${fullNames[month]} ${year}` : fullNames[month];
-  }
-  return clean || 'Bulan';
+  const p = parseMonthTab(name);
+  return p.isValidMonth ? p.fullLabel : (name || 'Bulan').trim();
 }
 
-function formatShortMonth(name: string): string {
-  const clean = (name || '').trim();
-  const { year, month } = parseMonthAndYear(clean);
-  const shortNames = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
-  if (month >= 1 && month <= 12) {
-    return /\b20\d{2}\b/.test(clean) && year !== 2026
-      ? `${shortNames[month]} '${String(year).slice(-2)}`
-      : shortNames[month];
-  }
-  return clean.slice(0, 4) || 'Bln';
+function formatShortMonth(name: string, includeYear: boolean = false): string {
+  const p = parseMonthTab(name);
+  if (!p.isValidMonth) return (name || 'Bln').trim().slice(0, 4);
+  if (includeYear || p.year !== 2026) return p.shortWithYear;
+  return p.shortLabel;
 }
 
 interface ResolvedTabSnapshot {
@@ -246,8 +190,9 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
   onNavigate
 }) => {
   const [chartMode, setChartMode] = useState<'networth' | 'cashflow'>('networth');
-  const [sortOrderMode, setSortOrderMode] = useState<'calendar' | 'sheet_order'>('calendar');
+  const [sortOrderMode] = useState<'calendar' | 'sheet_order'>('calendar');
   const [showComponentLines, setShowComponentLines] = useState<boolean>(true);
+  const [yearFilter, setYearFilter] = useState<'all' | number>('all');
 
   const chartConfig = useMemo(() => {
     return {
@@ -271,18 +216,16 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
     const cleanCurr = (currentMonthSheet || '').trim();
     const currParsed = parseMonthAndYear(cleanCurr);
 
-    // Filter detected tabs to real monthly recap tabs (excluding utility tabs like INVESTMENT/INVESTING/PREVIEW)
+    // Filter detected tabs to real monthly recap tabs (excluding utility tabs like INVESTMENT/Template Spend/Copy of...)
     const detectedMonthTabs = Array.from(
       new Set([...(availableSheets || []), ...(cleanCurr ? [cleanCurr] : [])])
-    ).filter((tab) => {
-      const up = (tab || '').trim().toUpperCase();
-      return up && up !== 'INVESTMENT' && up !== 'INVESTING' && up !== 'PREVIEW';
-    });
+    ).filter((tab) => !isUtilitySheetTab(tab));
 
     if (chartMode === 'networth') {
       const pointMap = new Map<
         string,
         {
+          year: number;
           sortKey: number;
           tabOrder: number;
           tabName: string;
@@ -316,6 +259,7 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
         // Filter out future empty template tabs (where totalAset === 0 and no real activity)
         if (snap.hasRealActivity && snap.totalAset !== 0) {
           pointMap.set(key, {
+            year: parsed.year,
             sortKey: parsed.sortKey,
             tabOrder: tabIdx,
             tabName: tab,
@@ -349,6 +293,7 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
           );
           if (snap.hasRealActivity && snap.totalAset !== 0) {
             pointMap.set(key, {
+              year: parsed.year,
               sortKey: parsed.sortKey,
               tabOrder: 100 + idx,
               tabName: tabKey,
@@ -393,6 +338,7 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
       const cashflowMap = new Map<
         string,
         {
+          year: number;
           sortKey: number;
           tabOrder: number;
           tabName: string;
@@ -417,6 +363,7 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
 
         if (isCurrent && (totalPemasukan > 0 || totalPengeluaran > 0)) {
           cashflowMap.set(key, {
+            year: parsed.year,
             sortKey: parsed.sortKey,
             tabOrder: tabIdx,
             tabName: tab,
@@ -443,6 +390,7 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
           const inc = Number(sumObj.totalPemasukan) || 0;
           const exp = Number(sumObj.totalPengeluaran) || 0;
           cashflowMap.set(key, {
+            year: parsed.year,
             sortKey: parsed.sortKey,
             tabOrder: tabIdx,
             tabName: tab,
@@ -476,6 +424,7 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
                 .reduce((s, t) => s + (Number(t.jumlah) || 0), 0);
               if (inc > 0 || exp > 0) {
                 cashflowMap.set(key, {
+                  year: parsed.year,
                   sortKey: parsed.sortKey,
                   tabOrder: tabIdx,
                   tabName: tab,
@@ -537,7 +486,17 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
     currentMonthSheet
   ]);
 
-  const values = chartPoints.map((p) => p.value);
+  const availableYears = useMemo(() => {
+    const yrs = Array.from(new Set(chartPoints.map((p) => p.year))).sort((a, b) => a - b);
+    return yrs;
+  }, [chartPoints]);
+
+  const visibleChartPoints = useMemo(() => {
+    if (yearFilter === 'all') return chartPoints;
+    const filtered = chartPoints.filter((p) => p.year === yearFilter);
+    return filtered.length > 0 ? filtered : chartPoints;
+  }, [chartPoints, yearFilter]);
+
   const netCashflow = totalPemasukan - totalPengeluaran;
 
   const displayMainValue = useMemo(() => {
@@ -592,9 +551,9 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
 
   // Dynamic Y-Axis domain accounting for both Total Aset and component breakdown lines if visible
   const yAxisDomain = useMemo<[number, number]>(() => {
-    if (chartPoints.length === 0) return [0, 10_000_000];
+    if (visibleChartPoints.length === 0) return [0, 10_000_000];
     const allNums: number[] = [];
-    chartPoints.forEach((p) => {
+    visibleChartPoints.forEach((p) => {
       allNums.push(p.value);
       if (chartMode === 'networth' && showComponentLines) {
         allNums.push(p.kasCair, p.investasi);
@@ -611,14 +570,14 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
     const lower = chartMode === 'networth' && min >= 0 ? Math.max(0, Math.floor(min - pad)) : Math.floor(min - pad);
     const upper = Math.ceil(max + pad);
     return [lower, upper];
-  }, [chartPoints, chartMode, showComponentLines]);
+  }, [visibleChartPoints, chartMode, showComponentLines]);
 
   const activeRefDate = useMemo(() => {
-    if (chartPoints.length === 0) return undefined;
-    const curr = chartPoints.find((p) => p.isCurrent);
+    if (visibleChartPoints.length === 0) return undefined;
+    const curr = visibleChartPoints.find((p) => p.isCurrent);
     if (curr) return curr.date;
-    return chartPoints[chartPoints.length - 1]?.date;
-  }, [chartPoints]);
+    return visibleChartPoints[visibleChartPoints.length - 1]?.date;
+  }, [visibleChartPoints]);
 
   const displayMoney = (val: number) => {
     if (hideBalance) return '••••••••';
@@ -726,11 +685,54 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
 
   return (
     <div className="w-full flex flex-col gap-3 pt-1">
-      {/* Uncontained Chart Header Row: TREND KEKAYAAN + Mode Controls */}
+      {/* Uncontained Chart Header Row: TREND KEKAYAAN + Year Filter + Mode Controls */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-70">
-          Trend Kekayaan
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-70">
+            Trend Kekayaan
+          </span>
+          {availableYears.length > 1 && (
+            <div
+              className={`inline-flex items-center p-0.5 rounded-lg border ${
+                isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-stone-100 border-stone-200/90'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setYearFilter('all')}
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
+                  yearFilter === 'all'
+                    ? isDark
+                      ? 'bg-[#131822] text-white border border-[#2e3a4f]'
+                      : 'bg-white text-slate-900 shadow-2xs'
+                    : isDark
+                    ? 'text-slate-400 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Semua
+              </button>
+              {availableYears.map((yr) => (
+                <button
+                  key={yr}
+                  type="button"
+                  onClick={() => setYearFilter(yr)}
+                  className={`text-[10px] font-bold font-mono px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
+                    yearFilter === yr
+                      ? isDark
+                        ? 'bg-[#131822] text-white border border-[#2e3a4f]'
+                        : 'bg-white text-slate-900 shadow-2xs'
+                      : isDark
+                      ? 'text-slate-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {yr}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center gap-1.5">
           <div
@@ -789,13 +791,13 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
       </div>
 
       {/* Chart Area (Full-width responsive, no outer container) */}
-      {chartPoints.length > 0 ? (
+      {visibleChartPoints.length > 0 ? (
         <ChartContainer
           config={chartConfig}
           className="h-56 sm:h-64 w-full !aspect-auto [&_.recharts-curve.recharts-tooltip-cursor]:stroke-initial"
         >
           <ComposedChart
-            data={chartPoints}
+            data={visibleChartPoints}
             margin={{
               top: 12,
               right: 10,

@@ -1,5 +1,6 @@
-import { Transaction, SheetSummary, InvestmentAsset } from '../types';
+import { Transaction, SheetSummary, InvestmentAsset, AccountBalance } from '../types';
 import { normalizeMonthTitleCase } from './sheetStyles';
+import { isUtilitySheetTab } from './dateUtils';
 
 export { normalizeMonthTitleCase };
 
@@ -351,6 +352,147 @@ function parsePercentageCell(val: any): number {
 }
 
 /**
+ * Identifies opening balance / carry-over rows (e.g. "Saldo Bulan Lalu", "Saldo Awal", "Modal Awal")
+ * even if the user accidentally tagged column D as "Income" during their first recorded month.
+ */
+export function isOpeningOrCarryOverTransaction(tx: {
+  tipe?: string;
+  kategori?: string;
+  catatan?: string;
+}): boolean {
+  const tipe = (tx.tipe || '').toLowerCase().trim();
+  const kat = (tx.kategori || '').toLowerCase().trim();
+  const note = (tx.catatan || '').toLowerCase().trim();
+
+  if (tipe.includes('saldo') || tipe.includes('opening') || tipe.includes('carry')) {
+    return true;
+  }
+
+  const openingKeywords = [
+    'saldo awal',
+    'saldo bulan lalu',
+    'saldo sebelumnya',
+    'sisa bulan lalu',
+    'opening balance',
+    'initial balance',
+    'carry over',
+    'carry-over',
+    'carryover',
+    'modal awal',
+    'aset awal',
+    'dana awal',
+    'saldo bawaan'
+  ];
+
+  return openingKeywords.some((kw) => kat.includes(kw) || note.includes(kw));
+}
+
+/**
+ * Strict validator for wallet/account names so numeric columns (e.g. Nominal IDR "10000000" from INVESTMENT tab),
+ * currency strings, percentages, or header labels can NEVER pollute Saldo Rekening.
+ */
+export function isValidWalletName(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '-' || trimmed.includes(',')) return false;
+
+  // Must contain alphabetic characters (rejects pure numbers like "10000000", "14800000", "6110000")
+  if (!/[a-zA-Z]/.test(trimmed)) return false;
+
+  // Strip currency prefix ("Rp") and numbers/punctuation — must still have >= 2 real letters
+  const lettersOnly = trimmed.replace(/^rp\.?\s*/i, '').replace(/[^a-zA-Z]/g, '');
+  if (lettersOnly.length < 2) return false;
+
+  const lower = trimmed.toLowerCase();
+  const blockedExact = new Set([
+    'akun',
+    'nama akun',
+    'rekening',
+    'sumber wallet',
+    'wallet',
+    'type',
+    'asset',
+    'nominal',
+    'nominal (idr)',
+    'kurs',
+    'jumlah',
+    'entry date',
+    'exit date',
+    'entry price',
+    'exit price',
+    'pnl',
+    'pnl (%)',
+    'laba bersih',
+    'status',
+    'buy',
+    'sell',
+    'realized',
+    'floating',
+    'income',
+    'expense',
+    'transfer keluar',
+    'transfer masuk',
+    'saldo bulan lalu'
+  ]);
+  if (blockedExact.has(lower)) return false;
+  if (
+    lower.startsWith('total') ||
+    lower.startsWith('subtotal') ||
+    lower.startsWith('grand total') ||
+    lower.startsWith('dana darurat')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Detects if a fetched grid is actually the INVESTMENT trading journal tab
+ * (which Google GViz silently returns as Tab 0 fallback whenever a requested monthly tab name does not exist).
+ */
+export function isLikelyInvestmentJournalGrid(rows: any[][]): boolean {
+  if (!Array.isArray(rows) || rows.length === 0) return false;
+
+  const headerScanLimit = Math.min(rows.length, 6);
+  for (let r = 0; r < headerScanLimit; r++) {
+    const row = rows[r];
+    if (!Array.isArray(row)) continue;
+    const cellsLower = row.map((c) => String(c || '').trim().toLowerCase());
+    const hasNominalIdr = cellsLower.some((c) => c.includes('nominal (idr)') || c === 'nominal idr');
+    const hasEntryExit = cellsLower.some(
+      (c) => c === 'entry date' || c === 'exit date' || c === 'entry price' || c === 'exit price'
+    );
+    const hasLabaOrSpread = cellsLower.some(
+      (c) => c === 'laba bersih' || c.includes('spread') || c === 'average buy'
+    );
+    const hasTypeAssetKurs =
+      cellsLower.includes('type') &&
+      cellsLower.includes('asset') &&
+      cellsLower.some((c) => c.includes('kurs') || c.includes('nominal'));
+
+    if (hasNominalIdr || hasEntryExit || hasLabaOrSpread || hasTypeAssetKurs) {
+      return true;
+    }
+  }
+
+  // Secondary check: trade rows with BUY/SELL in Col A and large numeric IDR in Col C
+  let tradeRowHits = 0;
+  const dataScanLimit = Math.min(rows.length, 20);
+  for (let r = 1; r < dataScanLimit; r++) {
+    const row = rows[r];
+    if (!Array.isArray(row)) continue;
+    const c0 = String(row[0] || '').trim().toUpperCase();
+    const c2 = String(row[2] || '').trim();
+    if ((c0 === 'BUY' || c0 === 'SELL') && /^\d[\d.,]*$/.test(c2.replace(/^rp\.?\s*/i, ''))) {
+      tradeRowHits += 1;
+      if (tradeRowHits >= 2) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * Parses both transaction records (columns A..F) and the spreadsheet's precalculated
  * monthly summary tables (columns H..S) from Google Sheets grid data.
  */
@@ -368,6 +510,12 @@ export function parseSheetGridData(
 
   if (!rows || rows.length === 0) {
     return { transactions, summary };
+  }
+
+  // CRITICAL GUARD: Never parse INVESTMENT trading journal grid as a monthly cashflow sheet
+  if (isLikelyInvestmentJournalGrid(rows)) {
+    console.warn(`[parseSheetGridData] Ignored INVESTMENT journal grid mistakenly returned for tab "${sheetName}".`);
+    return { transactions: [], summary: { hasRealActivity: false } };
   }
 
   let accountColIndex = -1;
@@ -417,12 +565,15 @@ export function parseSheetGridData(
         col0.toLowerCase().startsWith('total') ||
         col1.toLowerCase().startsWith('total') ||
         col1.toLowerCase().startsWith('subtotal');
-      if (!isTotalRow && (parsedAmount !== 0 || (Boolean(col1) && Boolean(col5)))) {
+      const col0Upper = col0.toUpperCase();
+      const isTradeRow = col0Upper === 'BUY' || col0Upper === 'SELL';
+      const safeAkun = isValidWalletName(col2) ? col2 : '';
+      if (!isTotalRow && !isTradeRow && (parsedAmount !== 0 || (Boolean(col1) && Boolean(col5)))) {
         transactions.push({
           id: `sheet-tx-${sheetName}-${rowIndex + 1}`,
           bulan: normalizeMonthTitleCase(col0 || sheetName),
           kategori: col1 || 'Lain-lain',
-          akun: col2 || 'Bank BCA',
+          akun: safeAkun || 'Bank BCA',
           tipe: (col3 as any) || 'Expense',
           jumlah: parsedAmount,
           catatan: col5 || '',
@@ -983,17 +1134,39 @@ export function parseSheetGridData(
   }
 
   // --- Self-Auditing & Component Reconciliation ---
-  // 1. Compute pure Income & Expense from transactions (excluding Saldo Bulan Lalu and Transfer Internal)
-  const pureIncome = transactions
-    .filter((t) => t.tipe === 'Income')
-    .reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
-  const pureExpense = transactions
-    .filter((t) => t.tipe === 'Expense')
-    .reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+  // 1. Compute pure Income & Expense from transactions (excluding Saldo Bulan Lalu, Saldo Awal, and Transfer Internal)
+  const pureIncomeTxs = transactions.filter(
+    (t) => t.tipe === 'Income' && !isOpeningOrCarryOverTransaction(t)
+  );
+  const pureExpenseTxs = transactions.filter((t) => t.tipe === 'Expense');
+  const openingTxs = transactions.filter((t) => isOpeningOrCarryOverTransaction(t));
+
+  const pureIncome = pureIncomeTxs.reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+  const pureExpense = pureExpenseTxs.reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+  const openingTotal = openingTxs.reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
 
   summary.totalPemasukan = pureIncome;
   summary.totalPengeluaran = pureExpense;
   summary.netCashflow = pureIncome - pureExpense;
+  summary.openingBalanceTotal = openingTotal;
+  summary.incomeItems = pureIncomeTxs
+    .filter((t) => (Number(t.jumlah) || 0) !== 0)
+    .map((t) => ({
+      kategori: t.kategori || 'Lain-lain',
+      akun: t.akun || 'Bank BCA',
+      jumlah: Number(t.jumlah) || 0,
+      catatan: t.catatan || '',
+      rowIndex: t.rowIndex
+    }));
+  summary.expenseItems = pureExpenseTxs
+    .filter((t) => (Number(t.jumlah) || 0) !== 0)
+    .map((t) => ({
+      kategori: t.kategori || 'Lain-lain',
+      akun: t.akun || 'Bank BCA',
+      jumlah: Number(t.jumlah) || 0,
+      catatan: t.catatan || '',
+      rowIndex: t.rowIndex
+    }));
 
   // 2. Reconcile Account Balances table (Nama Akun) into liquid cash vs investment
   let accountTableLiquid = 0;
@@ -1119,23 +1292,7 @@ export function extractDynamicAccountNames(
   const ordered: string[] = [];
   const seen = new Set<string>();
 
-  const isIgnoredLabel = (raw: string): boolean => {
-    const trimmed = raw.trim();
-    const lower = trimmed.toLowerCase();
-    return (
-      !trimmed ||
-      trimmed === '-' ||
-      trimmed.includes(',') ||
-      lower === 'akun' ||
-      lower === 'nama akun' ||
-      lower === 'rekening' ||
-      lower === 'sumber wallet' ||
-      lower === 'wallet' ||
-      lower.startsWith('total') ||
-      lower.startsWith('subtotal') ||
-      lower.startsWith('grand total')
-    );
-  };
+  const isIgnoredLabel = (raw: string): boolean => !isValidWalletName(raw);
 
   const addIfNew = (raw: string) => {
     const trimmed = (raw || '').trim();
@@ -1326,11 +1483,8 @@ export async function batchFetchAllMonthTabs(
     return result;
   }
 
-  // Filter out non-month utility tabs like INVESTMENT / INVESTING
-  const monthTabs = tabTitles.filter((t) => {
-    const up = (t || '').trim().toUpperCase();
-    return up && up !== 'INVESTMENT' && up !== 'INVESTING' && up !== 'PREVIEW';
-  });
+  // Filter out non-month utility tabs like INVESTMENT, Copy of INVESTMENT, Template Spend, PREVIEW
+  const monthTabs = tabTitles.filter((t) => !isUtilitySheetTab(t));
 
   if (monthTabs.length === 0) return result;
 
@@ -1362,13 +1516,38 @@ export async function batchFetchAllMonthTabs(
     }
   }
 
-  // Public link fallback (no Google login required)
+  // Public link fallback (no Google login required): fetch Tab 0 fingerprint first so silent GViz fallbacks are rejected
+  let tab0Signature = '';
+  let tab0MonthWord = '';
+  try {
+    const { rawGrid: tab0Grid } = await fetchPublicSheetGridGviz(spreadsheetId, undefined, 'A1:I4');
+    if (tab0Grid && tab0Grid.length > 0) {
+      tab0Signature = JSON.stringify(tab0Grid.slice(0, 4));
+      if (!isLikelyInvestmentJournalGrid(tab0Grid)) {
+        tab0MonthWord = String(tab0Grid[1]?.[0] || tab0Grid[0]?.[7] || '').toLowerCase().trim();
+      }
+    }
+  } catch {}
+
   await Promise.all(
     monthTabs.map(async (tabName) => {
       try {
         const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, tabName, 'A1:T500');
-        if (rawGrid && rawGrid.length > 0) {
-          result[tabName] = parseSheetGridData(rawGrid as string[][], tabName);
+        if (!rawGrid || rawGrid.length === 0) return;
+        if (isLikelyInvestmentJournalGrid(rawGrid)) return;
+
+        // Detect silent GViz fallback to Tab 0 when tabName does not exist
+        const sig = JSON.stringify(rawGrid.slice(0, 4));
+        if (tab0Signature && sig === tab0Signature) {
+          const tabMonthWord = tabName.toLowerCase().replace(/\d+/g, '').trim();
+          if (!tab0MonthWord || (tabMonthWord && !tab0MonthWord.includes(tabMonthWord.slice(0, 3)))) {
+            return;
+          }
+        }
+
+        const parsed = parseSheetGridData(rawGrid as string[][], tabName);
+        if (parsed.transactions.length > 0 || parsed.summary.hasRealActivity) {
+          result[tabName] = parsed;
         }
       } catch (e) {
         // Ignore missing month tabs when probing via public link
@@ -1433,7 +1612,14 @@ export async function fetchSheetValues(
     cellRange = parts[1] || 'A1:T500';
   }
   const { rawGrid } = await fetchPublicSheetGridGviz(spreadsheetId, sheetName, cellRange);
-  return (rawGrid as string[][]) || [];
+  const grid = (rawGrid as string[][]) || [];
+
+  // Guard: If caller asked for a monthly tab (not INVESTMENT) but GViz silently returned Tab 0 INVESTMENT, reject it!
+  if (!sheetName.toLowerCase().includes('invest') && isLikelyInvestmentJournalGrid(grid)) {
+    console.warn(`[fetchSheetValues] Tab "${sheetName}" not found in Google Sheet (GViz fell back to INVESTMENT).`);
+    return [];
+  }
+  return grid;
 }
 
 /**
@@ -1839,7 +2025,103 @@ export async function findSpreadsheetByName(
 }
 
 /**
- * Retrieves all sheet/tab titles from a Google Spreadsheet (supports both OAuth token and direct public link).
+ * Probes real existing tabs in a public Google Sheet via GViz (without OAuth) by comparing against Tab 0 fingerprint
+ * and rejecting silent GViz fallbacks to INVESTMENT or mismatched tabs.
+ * Discovers year-suffixed tabs ("APRIL 2026".."DESEMBER 2026", "JANUARI 2027"..) and bare month tabs seamlessly.
+ */
+async function discoverPublicSheetTitles(spreadsheetId: string): Promise<string[]> {
+  const cleanId = extractSpreadsheetId(spreadsheetId);
+  if (!cleanId) return [];
+
+  let tab0Signature = '';
+  let tab0IsInvestment = false;
+  let tab0MonthHint = '';
+
+  try {
+    const { rawGrid } = await fetchPublicSheetGridGviz(cleanId, undefined, 'A1:I4');
+    if (rawGrid && rawGrid.length > 0) {
+      tab0Signature = JSON.stringify(rawGrid.slice(0, 4));
+      tab0IsInvestment = isLikelyInvestmentJournalGrid(rawGrid);
+      if (!tab0IsInvestment) {
+        tab0MonthHint = `${String(rawGrid[1]?.[0] || '')} ${String(rawGrid[0]?.[7] || '')}`.toLowerCase();
+      }
+    }
+  } catch {
+    return [];
+  }
+
+  const months = [
+    'JANUARI',
+    'FEBRUARI',
+    'MARET',
+    'APRIL',
+    'MEI',
+    'JUNI',
+    'JULI',
+    'AGUSTUS',
+    'SEPTEMBER',
+    'OKTOBER',
+    'NOVEMBER',
+    'DESEMBER'
+  ];
+
+  const currentYear = Math.max(2026, new Date().getFullYear());
+  const yearsToProbe = Array.from(new Set([2026, 2027, currentYear, currentYear + 1])).sort();
+
+  // Build candidate list: year-suffixed first (preferred), plus bare 2026 names as fallback
+  const candidates: string[] = [];
+  for (const yr of yearsToProbe) {
+    for (const m of months) {
+      candidates.push(`${m} ${yr}`);
+    }
+  }
+  for (const m of months) {
+    candidates.push(m);
+  }
+
+  const discovered: string[] = [];
+  if (tab0IsInvestment) {
+    discovered.push('INVESTMENT');
+  }
+
+  const probeResults = await Promise.all(
+    candidates.map(async (candidate) => {
+      try {
+        const { rawGrid } = await fetchPublicSheetGridGviz(cleanId, candidate, 'A1:I4');
+        if (!rawGrid || rawGrid.length === 0) return null;
+        if (isLikelyInvestmentJournalGrid(rawGrid)) return null;
+
+        const sig = JSON.stringify(rawGrid.slice(0, 4));
+        if (tab0Signature && sig === tab0Signature) {
+          // Only valid if Tab 0 itself genuinely belongs to this candidate's month
+          const mWord = candidate.toLowerCase().replace(/\d+/g, '').trim();
+          if (!tab0MonthHint || !tab0MonthHint.includes(mWord.slice(0, 3))) {
+            return null;
+          }
+        }
+        return candidate;
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  // Add discovered month tabs, avoiding duplicates if both "DESEMBER 2026" and "DESEMBER" somehow matched
+  const seenKeys = new Set<string>();
+  for (const hit of probeResults) {
+    if (!hit) continue;
+    const key = hit.toLowerCase().trim();
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      discovered.push(hit);
+    }
+  }
+
+  return discovered;
+}
+
+/**
+ * Retrieves all sheet/tab titles from a Google Spreadsheet (supports both OAuth token and live public GViz discovery).
  */
 export async function getSpreadsheetSheetTitles(
   spreadsheetId: string,
@@ -1855,24 +2137,42 @@ export async function getSpreadsheetSheetTitles(
         if (list.length > 0) return list;
       }
     } catch (err) {
-      console.warn('OAuth getSpreadsheetSheetTitles fallback to public link probing:', err);
+      console.warn('OAuth getSpreadsheetSheetTitles fallback to live public link probing:', err);
     }
   }
 
-  // Fallback for direct link without Google login: return standard months + INVESTMENT
+  // Live public GViz discovery (finds APRIL 2026..DESEMBER 2026, JANUARI 2027, etc. even when OAuth token is expired!)
+  try {
+    const probed = await discoverPublicSheetTitles(spreadsheetId);
+    if (probed.length > 0) {
+      return probed;
+    }
+  } catch (err) {
+    console.warn('discoverPublicSheetTitles failed:', err);
+  }
+
+  // Last-resort fallback: prefer previously synced real tab titles from cache if available
+  try {
+    const cached = typeof localStorage !== 'undefined' ? localStorage.getItem('kelvin_financial_available_sheets') : null;
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {}
+
   return [
-    'JANUARI',
-    'FEBRUARI',
-    'MARET',
-    'APRIL',
-    'MEI',
-    'JUNI',
-    'JULI',
-    'AGUSTUS',
-    'SEPTEMBER',
-    'OKTOBER',
-    'NOVEMBER',
-    'DESEMBER',
+    'APRIL 2026',
+    'MEI 2026',
+    'JUNI 2026',
+    'JULI 2026',
+    'AGUSTUS 2026',
+    'SEPTEMBER 2026',
+    'OKTOBER 2026',
+    'NOVEMBER 2026',
+    'DESEMBER 2026',
+    'JANUARI 2027',
     'INVESTMENT'
   ];
 }
@@ -2601,4 +2901,192 @@ export async function syncDeleteBudgetFromSheet(
   }
   return true;
 }
+
+/**
+ * Duplicates a source month tab in Google Sheets to open a new month (e.g. "FEBRUARI 2027"),
+ * preserving 100% of formulas, Column C wallet dropdowns, formatting, and layout.
+ * Optionally clears old transaction rows and carries over ending balances into "Saldo Bulan Lalu" rows.
+ */
+export async function createNextMonthSheetTab(
+  spreadsheetId: string,
+  sourceTabName: string,
+  newTabTitle: string,
+  monthLabel: string,
+  accessToken: string,
+  options?: {
+    cleanTransactions?: boolean;
+    carryOverAccounts?: AccountBalance[];
+  }
+): Promise<{ createdTitle: string; updatedRows: number }> {
+  const cleanId = extractSpreadsheetId(spreadsheetId);
+  const targetTitle = newTabTitle.trim();
+  if (!cleanId || !targetTitle) {
+    throw new Error('Nama tab bulan baru tidak valid.');
+  }
+
+  const details = await getSpreadsheetDetails(cleanId, accessToken);
+  const sheets: any[] = details?.sheets || [];
+  if (sheets.length === 0) {
+    throw new Error('Tidak ada tab ditemukan di Google Spreadsheet.');
+  }
+
+  const alreadyExists = sheets.some(
+    (s) => String(s?.properties?.title || '').trim().toLowerCase() === targetTitle.toLowerCase()
+  );
+  if (alreadyExists) {
+    throw new Error(`Tab "${targetTitle}" sudah ada di Google Sheet Anda.`);
+  }
+
+  const sourceSheet =
+    sheets.find(
+      (s) => String(s?.properties?.title || '').trim().toLowerCase() === sourceTabName.trim().toLowerCase()
+    ) || sheets[sheets.length - 1];
+
+  const sourceSheetId = sourceSheet?.properties?.sheetId;
+  if (typeof sourceSheetId !== 'number') {
+    throw new Error(`Tab acuan "${sourceTabName}" tidak ditemukan.`);
+  }
+
+  // 1. Duplicate source tab to the end of the workbook (retains all formulas, formatting, and dropdowns)
+  const dupRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(cleanId)}:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        requests: [
+          {
+            duplicateSheet: {
+              sourceSheetId,
+              insertSheetIndex: sheets.length,
+              newSheetName: targetTitle
+            }
+          }
+        ]
+      })
+    }
+  );
+
+  if (!dupRes.ok) {
+    throw await createSheetsApiError(dupRes, `Gagal membuat tab baru "${targetTitle}" di Google Sheets`);
+  }
+
+  let updatedRows = 0;
+
+  // 2. Optionally clean old transactions, update Bulan column, and carry over ending balances
+  if (options?.cleanTransactions) {
+    const safeRange = formatSheetRange(targetTitle, 'A1:H140');
+    const existingRows = await fetchSheetValues(cleanId, safeRange, accessToken);
+    const dataUpdates: Array<{ range: string; values: (string | number)[][] }> = [];
+
+    // Update summary header month label in H1 if present
+    const h1 = String(existingRows?.[0]?.[7] || '').trim();
+    if (h1) {
+      dataUpdates.push({
+        range: formatSheetRange(targetTitle, 'H1'),
+        values: [[monthLabel]]
+      });
+    }
+
+    // Build lookup map of ending account balances for carry-over
+    const carryMap = new Map<string, number>();
+    if (Array.isArray(options.carryOverAccounts)) {
+      options.carryOverAccounts.forEach((acc) => {
+        const key = normalizeAccountKey(acc.nama);
+        if (key) carryMap.set(key, acc.totalSaldo);
+      });
+    }
+
+    // Track if we already assigned a Saldo Bulan Lalu row for a given account (to avoid overwriting multiple rows of same account blindly)
+    const assignedCarryKeys = new Set<string>();
+
+    for (let r = 1; r < existingRows.length; r++) {
+      const row = existingRows[r] || [];
+      const colA = String(row[0] || '').trim();
+      const colB = String(row[1] || '').trim();
+      const colC = String(row[2] || '').trim();
+      const colD = String(row[3] || '').trim();
+      const colE = String(row[4] || '').trim();
+      const colF = String(row[5] || '').trim();
+      const rowNum = r + 1;
+
+      const isBlankRow = !colA && !colB && !colC && !colD && !colE && !colF;
+      if (isBlankRow) continue;
+
+      const tipeLower = colD.toLowerCase();
+      const katLower = colB.toLowerCase();
+      const isCarryRow =
+        tipeLower === 'saldo bulan lalu' || katLower.includes('saldo awal');
+
+      if (isCarryRow) {
+        const cleanAcc = normalizeAccountKey(colC);
+        const carryVal =
+          cleanAcc && !assignedCarryKeys.has(cleanAcc) && carryMap.has(cleanAcc)
+            ? carryMap.get(cleanAcc)!
+            : undefined;
+        if (cleanAcc && carryVal !== undefined) {
+          assignedCarryKeys.add(cleanAcc);
+          dataUpdates.push({
+            range: formatSheetRange(targetTitle, `A${rowNum}`),
+            values: [[monthLabel]]
+          });
+          dataUpdates.push({
+            range: formatSheetRange(targetTitle, `E${rowNum}`),
+            values: [[carryVal]]
+          });
+          updatedRows += 1;
+        } else if (colA) {
+          dataUpdates.push({
+            range: formatSheetRange(targetTitle, `A${rowNum}`),
+            values: [[monthLabel]]
+          });
+        }
+      } else if (
+        tipeLower === 'expense' ||
+        tipeLower === 'income' ||
+        tipeLower === 'transfer keluar' ||
+        tipeLower === 'transfer masuk'
+      ) {
+        // Clear previous month's transaction values while keeping Column A month label & dropdown rules
+        dataUpdates.push({
+          range: formatSheetRange(targetTitle, `A${rowNum}:F${rowNum}`),
+          values: [[monthLabel, '', '', '', '', '']]
+        });
+        updatedRows += 1;
+      } else if (colA && !colB && !colC && !colD) {
+        // Empty ready-to-fill row that already has month dropdown filled
+        dataUpdates.push({
+          range: formatSheetRange(targetTitle, `A${rowNum}`),
+          values: [[monthLabel]]
+        });
+      }
+    }
+
+    if (dataUpdates.length > 0) {
+      const updateRes = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(cleanId)}/values:batchUpdate`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            valueInputOption: 'USER_ENTERED',
+            data: dataUpdates
+          })
+        }
+      );
+      if (!updateRes.ok) {
+        console.warn('Tab berhasil dibuat, tetapi pembersihan baris sebagian gagal.');
+      }
+    }
+  }
+
+  return { createdTitle: targetTitle, updatedRows };
+}
+
 

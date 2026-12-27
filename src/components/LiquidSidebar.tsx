@@ -1,12 +1,15 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { GlassSettings, ThemeMode, PersistedUser } from '../types';
 import { ActivePage } from './NavigationTabBar';
 import { User } from 'firebase/auth';
 import { triggerHaptic } from '../lib/haptics';
 import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
+import { groupTabsByYear, parseMonthTab } from '../lib/dateUtils';
 import {
   LayoutDashboard,
+  CalendarRange,
+  CalendarPlus,
   PlusCircle,
   PieChart,
   TrendingUp,
@@ -39,6 +42,7 @@ interface LiquidSidebarProps {
   currentSheetName: string;
   availableSheets?: string[];
   onSelectMonth?: (sheetName: string) => void;
+  onOpenNewMonth?: () => void;
   isSyncing: boolean;
   onSyncNow?: () => Promise<void>;
   isCollapsed: boolean;
@@ -59,6 +63,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
   currentSheetName,
   availableSheets = [],
   onSelectMonth,
+  onOpenNewMonth,
   isSyncing,
   onSyncNow,
   isCollapsed,
@@ -75,6 +80,22 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
     }
   }, [isMobileOpen]);
 
+  // Group real monthly tabs cleanly by year (auto-hides utility tabs like INVESTMENT / Template Spend)
+  const yearGroups = useMemo(() => {
+    const merged = Array.from(new Set([...(availableSheets || []), ...(currentSheetName ? [currentSheetName] : [])]));
+    return groupTabsByYear(merged);
+  }, [availableSheets, currentSheetName]);
+
+  const activeParsedTab = useMemo(() => parseMonthTab(currentSheetName), [currentSheetName]);
+  const activeYear = activeParsedTab.isValidMonth
+    ? activeParsedTab.year
+    : yearGroups[yearGroups.length - 1]?.year || 2026;
+
+  const activeYearTabs = useMemo(() => {
+    const grp = yearGroups.find((g) => g.year === activeYear);
+    return grp ? grp.tabs : [];
+  }, [yearGroups, activeYear]);
+
   const navItems: Array<{
     id: ActivePage;
     label: string;
@@ -86,6 +107,12 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
       label: 'Summary',
       sublabel: 'Net Worth & Rasio Kas',
       icon: LayoutDashboard
+    },
+    {
+      id: 'annual',
+      label: 'Rekap Laporan',
+      sublabel: 'Tahunan & Bulanan',
+      icon: CalendarRange
     },
     {
       id: 'cashflow',
@@ -168,10 +195,67 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
             </div>
           )}
 
-          {/* Month Selector & Sync Toolbar */}
+          {/* Row 1: Year Switcher (2026 | 2027) + Buka Bulan Baru Shortcut */}
+          {(yearGroups.length > 0 || onOpenNewMonth) && (
+            <div className="flex items-center justify-between gap-1.5">
+              <div className={`flex items-center p-0.5 rounded-lg border flex-1 min-w-0 overflow-x-auto no-scrollbar ${subSurface}`}>
+                {yearGroups.map((grp) => {
+                  const isYearActive = grp.year === activeYear;
+                  return (
+                    <button
+                      key={grp.year}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        if (!onSelectMonth) return;
+                        // Jump to latest available month in the chosen year
+                        const targetTab = grp.tabs[grp.tabs.length - 1];
+                        if (targetTab) {
+                          onSelectMonth(targetTab.rawName);
+                        }
+                      }}
+                      className={`flex-1 py-1 px-2 rounded-md text-[11px] font-extrabold font-mono transition-colors cursor-pointer whitespace-nowrap ${
+                        isYearActive
+                          ? isDark
+                            ? 'bg-[#131822] text-white border border-[#2e3a4f] shadow-2xs'
+                            : 'bg-white text-[#1c1917] border border-[#dfd7c6] shadow-2xs'
+                          : isDark
+                          ? 'text-slate-400 hover:text-slate-200'
+                          : 'text-stone-600 hover:text-stone-900'
+                      }`}
+                    >
+                      {grp.year}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {onOpenNewMonth && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    onOpenNewMonth();
+                    if (inMobileDrawer) onCloseMobile();
+                  }}
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer ${
+                    isDark
+                      ? 'bg-blue-950/50 hover:bg-blue-900/60 border-blue-800/60 text-blue-300'
+                      : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
+                  }`}
+                  title="Buka Tab Bulan Baru di Google Sheet"
+                >
+                  <CalendarPlus className="w-3 h-3" />
+                  <span>Bulan</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Row 2: Clean Month Selector (Filtered to Active Year) + Sync + PDF */}
           <div className="flex items-center gap-1.5">
             <div className="flex-1 min-w-0">
-              {availableSheets.length > 0 && onSelectMonth ? (
+              {activeYearTabs.length > 0 && onSelectMonth ? (
                 <FrostedGlassSelect
                   value={currentSheetName}
                   isDark={isDark}
@@ -181,9 +265,9 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
                   }}
                   className="w-full text-[11px]"
                 >
-                  {availableSheets.map((sh) => (
-                    <option key={sh} value={sh}>
-                      {sh}
+                  {activeYearTabs.map((t) => (
+                    <option key={t.rawName} value={t.rawName}>
+                      {t.monthLabel}
                     </option>
                   ))}
                 </FrostedGlassSelect>
@@ -195,7 +279,7 @@ export const LiquidSidebar: React.FC<LiquidSidebarProps> = ({
                       : 'bg-white border-[#dfd7c6] text-[#1c1917]'
                   }`}
                 >
-                  {currentSheetName}
+                  {activeParsedTab.isValidMonth ? activeParsedTab.monthLabel : currentSheetName}
                 </div>
               )}
             </div>

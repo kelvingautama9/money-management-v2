@@ -145,7 +145,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
               isDark ? 'text-slate-100' : 'text-[#0f172a]'
             }`}
           >
-            {isInvestingPage ? 'INVESTMENT' : currentSheetName}
+            {isInvestingPage ? 'INVESTMENT' : activePage === 'annual' ? 'REKAP LAPORAN' : currentSheetName}
           </span>
         </div>
 

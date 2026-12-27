@@ -8,18 +8,16 @@ export const INITIAL_TRANSACTIONS_MEI: Transaction[] = [];
 export const INITIAL_TRANSACTIONS_APRIL: Transaction[] = [];
 
 export const DEFAULT_MONTH_SHEETS = [
-  'JANUARI',
-  'FEBRUARI',
-  'MARET',
-  'APRIL',
-  'MEI',
-  'JUNI',
-  'JULI',
-  'AGUSTUS',
-  'SEPTEMBER',
-  'OKTOBER',
-  'NOVEMBER',
-  'DESEMBER'
+  'APRIL 2026',
+  'MEI 2026',
+  'JUNI 2026',
+  'JULI 2026',
+  'AGUSTUS 2026',
+  'SEPTEMBER 2026',
+  'OKTOBER 2026',
+  'NOVEMBER 2026',
+  'DESEMBER 2026',
+  'JANUARI 2027'
 ];
 
 export const INITIAL_TRANSACTIONS_BY_MONTH: Record<string, Transaction[]> = {};

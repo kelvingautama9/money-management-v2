@@ -4,6 +4,7 @@ import { GlassSettings, InvestmentAsset, InvestmentHistory, Transaction, BudgetC
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
 import { getMonthlyInvestmentMetrics } from '../lib/investmentUtils';
+import { parseMonthTab } from '../lib/dateUtils';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import {
   TrendingUp,
@@ -141,7 +142,38 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
   const pureProfit = monthlyMetrics.pureProfit;
   const purePnl = monthlyMetrics.purePnl;
   const prevNetWorth = monthlyMetrics.prevNetWorth;
-  const displayProfit2026 = hasSheetData ? totalProfit2026 : 0;
+  const [selectedHistoryYear, setSelectedHistoryYear] = useState<'all' | number>('all');
+
+  const availableHistoryYears = useMemo(() => {
+    const yrs = new Set<number>();
+    history.forEach((h) => {
+      const p = parseMonthTab(h.bulan);
+      if (p.isValidMonth) yrs.add(p.year);
+    });
+    return Array.from(yrs).sort((a, b) => a - b);
+  }, [history]);
+
+  const filteredHistory = useMemo(() => {
+    if (selectedHistoryYear === 'all') return history;
+    const subset = history.filter((h) => parseMonthTab(h.bulan).year === selectedHistoryYear);
+    return subset.length > 0 ? subset : history;
+  }, [history, selectedHistoryYear]);
+
+  const periodLabel = useMemo(() => {
+    if (selectedHistoryYear !== 'all') return String(selectedHistoryYear);
+    if (availableHistoryYears.length > 1) {
+      return `${availableHistoryYears[0]}–${availableHistoryYears[availableHistoryYears.length - 1]}`;
+    }
+    return String(availableHistoryYears[0] || parseMonthTab(currentSheetName).year || 2026);
+  }, [selectedHistoryYear, availableHistoryYears, currentSheetName]);
+
+  const displayProfit2026 = useMemo(() => {
+    if (!hasSheetData) return 0;
+    if (selectedHistoryYear === 'all') return totalProfit2026;
+    return filteredHistory
+      .filter((h) => !h.bulan.toLowerCase().includes('est') && h.netProfitMoM !== undefined)
+      .reduce((sum, h) => sum + (h.netProfitMoM || 0), 0);
+  }, [hasSheetData, selectedHistoryYear, totalProfit2026, filteredHistory]);
 
   const pieData = useMemo(() => {
     if (!hasSheetData) return [];
@@ -154,25 +186,14 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
 
   const chartData = useMemo(() => {
     if (!hasSheetData) return [];
-    const SHORT_MONTH_MAP: Record<string, string> = {
-      januari: 'Jan',
-      februari: 'Feb',
-      maret: 'Mar',
-      april: 'Apr',
-      mei: 'Mei',
-      juni: 'Jun',
-      juli: 'Jul',
-      agustus: 'Ags',
-      september: 'Sep',
-      oktober: 'Okt',
-      november: 'Nov',
-      desember: 'Des'
-    };
-    return history.map((h) => {
-      const cleanMonth = h.bulan.toLowerCase().replace(/[^a-z]/g, '');
+    const currParsed = parseMonthTab(currentSheetName);
+    const spansMultipleYears = availableHistoryYears.length > 1 && selectedHistoryYear === 'all';
+    return filteredHistory.map((h) => {
+      const hParsed = parseMonthTab(h.bulan);
       const isSelectedMonth =
-        cleanMonth === currentSheetName.toLowerCase().replace(/[^a-z]/g, '') ||
-        currentSheetName.toLowerCase().includes(cleanMonth);
+        hParsed.isValidMonth && currParsed.isValidMonth
+          ? hParsed.sortKey === currParsed.sortKey
+          : h.bulan.toLowerCase() === currentSheetName.toLowerCase();
       const isPending = !h.isClosed && (h.netProfitMoM || 0) === 0;
       const resolvedNetWorth =
         h.totalNetWorth > 0
@@ -192,16 +213,33 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
           : isSelectedMonth && !isPendingValuation
           ? purePnl
           : 0;
+      const shortLabel = hParsed.isValidMonth
+        ? spansMultipleYears && hParsed.year !== availableHistoryYears[0]
+          ? hParsed.shortWithYear
+          : filteredHistory.length > 6
+          ? hParsed.shortLabel
+          : hParsed.monthLabel
+        : h.bulan.slice(0, 3);
       return {
         bulan: h.bulan,
-        shortBulan: history.length > 6 ? (SHORT_MONTH_MAP[cleanMonth] || h.bulan.slice(0, 3)) : h.bulan,
+        shortBulan: shortLabel,
         netWorth: resolvedNetWorth,
         profit: resolvedProfit,
         pnl: resolvedPnl,
         isPending
       };
     });
-  }, [hasSheetData, history, currentSheetName, totalCurrentInvestment, isPendingValuation, pureProfit, purePnl]);
+  }, [
+    hasSheetData,
+    filteredHistory,
+    availableHistoryYears,
+    selectedHistoryYear,
+    currentSheetName,
+    totalCurrentInvestment,
+    isPendingValuation,
+    pureProfit,
+    purePnl
+  ]);
 
   const getAssetIcon = (nama: string) => {
     const n = nama.toLowerCase();
@@ -532,18 +570,49 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
         <div className="mt-6 pt-6 border-t border-slate-200 dark:border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left: Tren Pertumbuhan Portofolio (7 cols on lg, Containerless & Centered) */}
           <div className="lg:col-span-7 flex flex-col justify-between">
-            <div className="flex items-start justify-between gap-3 mb-4 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
+            <div className="flex items-start justify-between gap-3 mb-4 pb-2.5 border-b border-slate-200/80 dark:border-white/10 flex-wrap">
               <div>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200 block">
-                  Tren Pertumbuhan Portofolio (2026)
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200 block">
+                    Tren Pertumbuhan Portofolio ({periodLabel})
+                  </span>
+                  {availableHistoryYears.length > 1 && (
+                    <div className="inline-flex items-center p-0.5 rounded-lg border border-slate-200/90 dark:border-white/15 bg-slate-100/80 dark:bg-white/5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHistoryYear('all')}
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md transition cursor-pointer ${
+                          selectedHistoryYear === 'all'
+                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        Semua
+                      </button>
+                      {availableHistoryYears.map((yr) => (
+                        <button
+                          key={yr}
+                          type="button"
+                          onClick={() => setSelectedHistoryYear(yr)}
+                          className={`text-[10px] font-bold font-mono px-2 py-0.5 rounded-md transition cursor-pointer ${
+                            selectedHistoryYear === yr
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {yr}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Pertumbuhan (MoM)
                 </p>
               </div>
               <div className="text-right shrink-0">
                 <span className="text-[9px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500 block">
-                  Realized YTD
+                  Realized ({periodLabel})
                 </span>
                 <span className="text-xs font-mono font-extrabold text-slate-900 dark:text-white tabular-nums">
                   {formatRupiah(displayProfit2026)}
@@ -736,7 +805,7 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
             </div>
             <div className="text-right shrink-0">
               <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block">
-                Total Profit (2026)
+                Total Profit ({periodLabel})
               </span>
               <span
                 className={`text-sm sm:text-base font-mono font-extrabold tabular-nums ${
@@ -773,7 +842,7 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80 dark:divide-white/10 text-xs">
-                {history.map((h) => {
+                {filteredHistory.map((h) => {
                   const renderFlow = (flow?: number) => {
                     if (!flow) {
                       return (

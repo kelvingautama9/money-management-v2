@@ -2,6 +2,7 @@ export type TransactionType = 'Income' | 'Expense' | 'Saldo Bulan Lalu' | 'Trans
 
 export type ActivePage =
   | 'summary'      // Ringkasan
+  | 'annual'       // Rekap Tahunan & YoY
   | 'cashflow'     // Input Cashflow / Mutasi
   | 'budgeting'    // Dompet & Rekening
   | 'portfolio'    // Portofolio & Aset
@@ -124,6 +125,21 @@ export interface SheetSummary {
   totalPemasukan?: number;
   totalPengeluaran?: number;
   netCashflow?: number;
+  openingBalanceTotal?: number;
+  incomeItems?: Array<{
+    kategori: string;
+    akun: string;
+    jumlah: number;
+    catatan: string;
+    rowIndex?: number;
+  }>;
+  expenseItems?: Array<{
+    kategori: string;
+    akun: string;
+    jumlah: number;
+    catatan: string;
+    rowIndex?: number;
+  }>;
   sourceCell?: string;
   sourceMethod?: 'cell_anchor' | 'account_table' | 'component_sum' | 'transactions';
   hasRealActivity?: boolean;
