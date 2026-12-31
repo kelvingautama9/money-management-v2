@@ -112,12 +112,10 @@ import {
   INITIAL_SUMMARY_BY_MONTH
 } from './data/initialData';
 
+import { ToastNotification } from './components/ui/ToastNotification';
+
 // Icons
-import {
-  ShieldCheck,
-  AlertCircle,
-  LogOut
-} from 'lucide-react';
+import { LogOut } from 'lucide-react';
 
 export default function App() {
   // --- 3-Theme High-Contrast UI State ---
@@ -212,7 +210,19 @@ export default function App() {
   const [lastAutoSyncTime, setLastAutoSyncTime] = useState<string>(() =>
     new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   );
-  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncNotice, setSyncNoticeState] = useState<string | null>(null);
+  const [syncNoticeKey, setSyncNoticeKey] = useState<number>(0);
+
+  const setSyncNotice = useCallback((msg: string | null) => {
+    setSyncNoticeState(msg);
+    if (msg) {
+      setSyncNoticeKey((prev) => prev + 1);
+    }
+  }, []);
+
+  const handleDismissSyncNotice = useCallback(() => {
+    setSyncNoticeState(null);
+  }, []);
 
   const markSyncedNow = useCallback(() => {
     const now = new Date();
@@ -1723,7 +1733,7 @@ export default function App() {
       // Re-fetch PORTOFOLIO LOG immediately so Google Sheet's auto-calculated K, L, M & O2:Q4 formulas update in UI
       await handleRefreshPortfolioLog(cleanId);
       markSyncedNow();
-      setSyncNotice(`Closing ${payload.monthLabel} ${payload.year} berhasil disimpan ke ${targetTab}.`);
+      setSyncNotice('Berhasil tersimpan');
     },
     [spreadsheetId, portfolioLog, handleRefreshPortfolioLog, markSyncedNow]
   );
@@ -1896,11 +1906,7 @@ export default function App() {
       setAvailableSheets((prev) => Array.from(new Set([...prev, createdTitle])));
     }
 
-    setSyncNotice(
-      params.cleanTransactions
-        ? `Tab "${createdTitle}" berhasil dibuat dengan saldo carry-over otomatis.`
-        : `Tab "${createdTitle}" berhasil diduplikasi dari "${params.sourceTab}".`
-    );
+    setSyncNotice('Berhasil tersimpan');
     triggerHaptic('success');
     await handleSelectMonth(createdTitle);
     setActivePage('summary');
@@ -1926,7 +1932,7 @@ export default function App() {
         return next;
       });
       markSyncedNow();
-      setSyncNotice(`Trade ${savedTrade.asset} berhasil disimpan ke Google Sheet tab ${investingTabTitle}.`);
+      setSyncNotice('Berhasil tersimpan');
       triggerHaptic('success');
       await handleRefreshInvestingTrades(cleanId, true);
     } catch (e: any) {
@@ -1956,7 +1962,7 @@ export default function App() {
         return next;
       });
       markSyncedNow();
-      setSyncNotice(`Trade ${trade.asset} (baris ${resolvedRow}) berhasil diperbarui di Google Sheet.`);
+      setSyncNotice('Berhasil tersimpan');
       triggerHaptic('success');
       await handleRefreshInvestingTrades(cleanId, true);
     } catch (e: any) {
@@ -1985,7 +1991,7 @@ export default function App() {
         return next;
       });
       markSyncedNow();
-      setSyncNotice(`Trade ${trade.asset} (baris ${resolvedRow}) berhasil dihapus dari Google Sheet.`);
+      setSyncNotice('Berhasil dihapus');
       triggerHaptic('warning');
       await handleRefreshInvestingTrades(cleanId, true);
     } catch (e: any) {
@@ -2008,7 +2014,7 @@ export default function App() {
       setInvestingTabTitle(tabInfo.title);
       setInvestingSheetId(tabInfo.sheetId);
       setHasInvestingTab(true);
-      setSyncNotice(`Tab ${tabInfo.title} berhasil dibuat & tersingkron di Google Sheet.`);
+      setSyncNotice('Berhasil tersimpan');
       await handleRefreshInvestingTrades(cleanId, false);
     } catch (e: any) {
       console.error('Failed to create investing tab:', e);
@@ -2380,7 +2386,7 @@ export default function App() {
         appendRowToSheet(cleanId, sheetName, newest, token)
       );
       markSyncedNow();
-      setSyncNotice(`Transaksi terbaru berhasil ditambahkan ke Google Sheets tab ${sheetName}!`);
+      setSyncNotice('Berhasil tersimpan');
       await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Push error:', err);
@@ -2431,9 +2437,7 @@ export default function App() {
       }
 
       markSyncedNow();
-      setSyncNotice(
-        `Transaksi ${formatRupiah(createdTx.jumlah)} [${createdTx.kategori}] tersimpan & tersingkron ke Google Sheet tab ${targetTab}${appendRes?.rowIndex ? ` (baris #${appendRes.rowIndex})` : ''}.`
-      );
+      setSyncNotice('Berhasil tersimpan');
 
       // Re-pull active tab so Google Sheet formula summaries (saldo rekening, budget, total aset) stay 100% synced
       if (targetTab.toLowerCase() === sheetName.toLowerCase()) {
@@ -2468,7 +2472,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Baris #${exactRowIndex} di Google Sheet tab ${targetTab} berhasil diperbarui.`);
+      setSyncNotice('Berhasil tersimpan');
       await handleSyncFromSheets(undefined, targetTab);
     } catch (e: any) {
       console.error('Failed to update remote row:', e);
@@ -2499,7 +2503,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Baris #${exactRowIndex} di Google Sheet tab ${targetTab} berhasil dihapus.`);
+      setSyncNotice('Berhasil dihapus');
       await handleSyncFromSheets(undefined, targetTab);
     } catch (e: any) {
       console.error('Failed to clear remote row:', e);
@@ -2530,7 +2534,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Pos budget "${newBudget.nama}" berhasil ditambahkan & tersingkron ke Google Sheet tab ${sheetName} (${res.cell || 'OK'}).`);
+      setSyncNotice('Berhasil tersimpan');
       await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Add budget sync error:', err);
@@ -2571,7 +2575,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Pos budget "${newName}" berhasil tersingkron ke Google Sheet tab ${sheetName} (${syncRes.cell || 'OK'}).`);
+      setSyncNotice('Berhasil tersimpan');
       await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Sync budget edit error:', err);
@@ -2598,7 +2602,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Pos budget "${existing.nama}" berhasil dihapus dari Google Sheet tab ${sheetName}.`);
+      setSyncNotice('Berhasil dihapus');
       await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Delete budget sync error:', err);
@@ -2629,10 +2633,10 @@ export default function App() {
 
       markSyncedNow();
       if (hasInvestingTab) {
-        setSyncNotice(`Aset investasi "${newAsset.nama}" berhasil tersingkron ke Google Sheet (${investingTabTitle} kolom P~T).`);
+        setSyncNotice('Berhasil tersimpan');
         await handleRefreshInvestingTrades(cleanId, true);
       } else {
-        setSyncNotice(`Aset investasi "${newAsset.nama}" berhasil tersingkron ke Google Sheet tab ${sheetName}.`);
+        setSyncNotice('Berhasil tersimpan');
         await handleSyncFromSheets();
       }
     } catch (err: any) {
@@ -2672,7 +2676,7 @@ export default function App() {
       }
 
       markSyncedNow();
-      setSyncNotice(`Perubahan aset "${updatedAsset.nama}" (${formatRupiah(updatedAsset.nilaiAkhirBulan)}) berhasil tersingkron ke Google Sheets.`);
+      setSyncNotice('Berhasil tersimpan');
       if (hasInvestingTab) {
         await handleRefreshInvestingTrades(cleanId, true);
       } else {
@@ -2705,7 +2709,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Aset "${name}" berhasil dihapus dari Google Sheets.`);
+      setSyncNotice('Berhasil dihapus');
       if (hasInvestingTab) {
         await handleRefreshInvestingTrades(cleanId, true);
       } else {
@@ -2739,7 +2743,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Rekening/dompet "${cleanName}" berhasil ditambahkan & tersingkron ke Google Sheet tab ${sheetName}.`);
+      setSyncNotice('Berhasil tersimpan');
       await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Gagal sinkron akun baru ke Google Sheets:', err);
@@ -2774,7 +2778,7 @@ export default function App() {
       }
 
       markSyncedNow();
-      setSyncNotice(`Rekening "${oldName}" ➔ "${cleanNewName}" berhasil tersingkron ke Google Sheets (${updatedCells} sel diperbarui).`);
+      setSyncNotice('Berhasil tersimpan');
       await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Gagal sinkron edit akun ke Google Sheets:', err);
@@ -2798,7 +2802,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Rekening "${name}" berhasil dihapus & disinkronkan dengan Google Sheets.`);
+      setSyncNotice('Berhasil dihapus');
       await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Gagal menghapus akun dari Google Sheets:', err);
@@ -2839,7 +2843,7 @@ export default function App() {
       });
 
       markSyncedNow();
-      setSyncNotice(`Transfer ${formatRupiah(amount)} dari ${fromAccount} ke ${toAccount} tersingkron ke Google Sheet tab ${sheetName}.`);
+      setSyncNotice('Berhasil tersimpan');
       await handleSyncFromSheets();
     } catch (err: any) {
       console.error('Internal transfer sync error:', err);
@@ -3018,47 +3022,14 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Compact Sync Status Notice */}
-                {syncNotice && (() => {
-                  const isErrorNotice =
-                    syncNotice.startsWith('Gagal') ||
-                    syncNotice.includes('Akses ditolak') ||
-                    syncNotice.includes('Izin tulis');
-                  return (
-                    <div
-                      className={`px-3.5 py-2 rounded-lg border flex items-center justify-between gap-3 text-xs ${
-                        isErrorNotice
-                          ? isDark
-                            ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
-                            : 'bg-rose-50 border-rose-200 text-rose-800'
-                          : isDark
-                          ? 'bg-[#111827] border-[#1e293b] text-[#f8fafc]'
-                          : glassSettings.themeMode === 'beige'
-                          ? 'bg-[#faf7f2] border-[#d6d0c4] text-[#1c1917]'
-                          : 'bg-white border-[#cbd5e1] text-[#0f172a]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 font-medium min-w-0">
-                        {isErrorNotice ? (
-                          <AlertCircle className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-rose-400' : 'text-rose-600'}`} />
-                        ) : (
-                          <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`} />
-                        )}
-                        <span className="line-clamp-2 font-semibold">{syncNotice}</span>
-                      </div>
-                      <button
-                        onClick={() => setSyncNotice(null)}
-                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md transition shrink-0 cursor-pointer border ${
-                          isDark
-                            ? 'bg-[#1e293b] text-[#cbd5e1] border-[#334155]'
-                            : 'bg-black/5 text-current border-black/10'
-                        }`}
-                      >
-                        Tutup
-                      </button>
-                    </div>
-                  );
-                })()}
+                {/* Smooth Floating Toast Notification */}
+                <ToastNotification
+                  message={syncNotice}
+                  toastKey={syncNoticeKey}
+                  isDark={isDark}
+                  themeMode={glassSettings.themeMode}
+                  onDismiss={handleDismissSyncNotice}
+                />
 
                 {/* Page Content Container */}
                 <div className="w-full">

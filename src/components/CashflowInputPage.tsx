@@ -17,6 +17,7 @@ import {
 } from '../lib/sheetStyles';
 import { triggerHaptic } from '../lib/haptics';
 import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
+import { FormattedNumberInput } from './ui/FormattedNumberInput';
 import {
   Plus,
   ArrowDownLeft,
@@ -84,7 +85,6 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
   const [nominal, setNominal] = useState<string>('');
   const [catatan, setCatatan] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Ledger Filter & Search State
@@ -294,15 +294,11 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
       );
 
       triggerHaptic('success');
-      setSuccessMessage(
-        `Tersimpan & tersingkron ke Google Sheet: ${formatRupiah(numericNominal)} (${selectedCategory} • ${selectedAccount})`
-      );
 
       setNominal('');
       setCatatan('');
       setWizardStep(1);
       setIsInputPopupOpen(false);
-      setTimeout(() => setSuccessMessage(null), 4500);
     } catch (err: any) {
       triggerHaptic('error');
       setWizardError(err?.message || 'Gagal menyimpan mutasi ke Google Sheets.');
@@ -332,8 +328,6 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
       triggerHaptic('success');
       setEditingTx(null);
       setEditNominalStr('');
-      setSuccessMessage(`Transaksi "${updatedTx.catatan || updatedTx.kategori}" berhasil diperbarui di Google Sheet!`);
-      setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
       triggerHaptic('error');
       setEditError(err?.message || 'Gagal memperbarui transaksi di Google Sheets.');
@@ -349,9 +343,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
       setErrorMessage(null);
       await onDeleteTransaction(deletingTx.id);
       triggerHaptic('success');
-      setSuccessMessage(`Transaksi "${deletingTx.catatan || deletingTx.kategori}" berhasil dihapus dari Google Sheet.`);
       setDeletingTx(null);
-      setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
       triggerHaptic('error');
       setDeletingTx(null);
@@ -459,21 +451,7 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
         </div>
       </div>
 
-      {/* Top Banner Alert */}
-      {successMessage && (
-        <div className="py-2.5 px-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-300">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span className="font-semibold">{successMessage}</span>
-          </div>
-          <button
-            onClick={() => setSuccessMessage(null)}
-            className="opacity-75 hover:opacity-100 px-2 py-0.5 text-xs font-bold cursor-pointer"
-          >
-            Tutup
-          </button>
-        </div>
-      )}
+      {/* Top Error Alert */}
 
       {errorMessage && (
         <div className="py-2.5 px-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
@@ -934,14 +912,12 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                     Nominal Mutasi (Rp)
                   </label>
                   <div className="inline-flex items-baseline justify-center w-full">
-                    <span className="text-xl font-bold opacity-55 mr-2">Rp</span>
-                    <input
-                      type="number"
+                    <span className="text-xl font-bold opacity-55 mr-2 shrink-0">Rp</span>
+                    <FormattedNumberInput
                       autoFocus
                       placeholder="0"
                       value={nominal}
-                      onChange={(e) => {
-                        const cleaned = e.target.value.replace(/^0+(?=\d)/, '');
+                      onValueChange={(cleaned) => {
                         setNominal(cleaned);
                         setWizardError(null);
                       }}
@@ -951,14 +927,9 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                           handleNextStep();
                         }
                       }}
-                      className="w-52 sm:w-64 text-center py-1 bg-transparent border-b-2 border-current/20 focus:border-[#1d4ed8] text-3xl sm:text-4xl font-mono font-black outline-none tracking-tight transition [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      className="w-56 sm:w-72 text-center py-1 bg-transparent border-b-2 border-current/20 focus:border-[#1d4ed8] text-3xl sm:text-4xl font-mono font-black tabular-nums outline-none tracking-tight transition"
                     />
                   </div>
-                  {numericNominal > 0 && (
-                    <span className="text-xs font-mono font-bold text-[#1d4ed8] dark:text-blue-400 block mt-2">
-                      {formatRupiah(numericNominal)}
-                    </span>
-                  )}
                 </div>
 
                 {/* Input Catatan */}
@@ -1112,18 +1083,15 @@ export const CashflowInputPage: React.FC<CashflowInputPageProps> = ({
                 <label className="text-[11px] opacity-70 font-bold block mb-1">
                   Nominal (Rp)
                 </label>
-                <input
-                  type="number"
+                <FormattedNumberInput
                   required
                   placeholder="0"
                   value={editNominalStr}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    const cleaned = raw.replace(/^0+(?=\d)/, '');
+                  onValueChange={(cleaned) => {
                     setEditNominalStr(cleaned);
                     setEditingTx({ ...editingTx, jumlah: parseFloat(cleaned) || 0 });
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                 />
               </div>
 

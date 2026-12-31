@@ -1089,9 +1089,6 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
                   <p className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums tracking-tight mt-1">
                     {displayMoney(selectedMonthRow.totalAset)}
                   </p>
-                  <p className={`text-[11px] mt-1.5 font-mono tabular-nums ${mutedText}`}>
-                    Kas {displayMoney(selectedMonthRow.kasCair)} · Inv {displayMoney(selectedMonthRow.investasi)}
-                  </p>
                 </div>
               </div>
             )}
@@ -1489,21 +1486,7 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
       {viewMode === 'monthly' && selectedMonthRow && (
         <>
           {/* Quick Navigation Actions for Selected Month */}
-          <div className="flex items-center justify-between flex-wrap gap-2 px-1">
-            <span className={`text-xs font-semibold ${mutedText}`}>
-              Tab Google Sheet:{' '}
-              <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>
-                {selectedMonthRow.tabName}
-              </strong>
-              {selectedMonthRow.openingBalanceTotal > 0 && (
-                <span className="ml-2">
-                  · Saldo Awal / Carry-Over:{' '}
-                  <strong className="font-mono">{displayMoney(selectedMonthRow.openingBalanceTotal)}</strong>{' '}
-                  (tidak dihitung ke Pemasukan)
-                </span>
-              )}
-            </span>
-
+          <div className="flex items-center justify-end flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <button
                 onClick={() => onSelectMonthAndGoSummary(selectedMonthRow.tabName)}
@@ -1530,17 +1513,12 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
 
           {/* 2-Column Audit Breakdown: Pemasukan (Left) & Pengeluaran (Right) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Left: Sumber Pemasukan (Line-by-Line Audit) */}
+            {/* Left: Sumber Pemasukan */}
             <div className={`rounded-2xl border overflow-hidden ${cardSurface}`}>
               <div className={`px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-2 ${subtleBorder}`}>
-                <div>
-                  <h3 className="text-sm font-extrabold tracking-tight">
-                    Sumber Pemasukan · {selectedMonthRow.monthLabel}
-                  </h3>
-                  <p className={`text-[11px] mt-0.5 ${mutedText}`}>
-                    Daftar baris bertipe <code className="font-mono">Income</code> yang membentuk total pemasukan
-                  </p>
-                </div>
+                <h3 className="text-sm font-extrabold tracking-tight">
+                  Income · {selectedMonthRow.monthLabel}
+                </h3>
                 <span className="text-sm font-mono font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
                   {displayMoney(selectedMonthRow.pemasukan)}
                 </span>
@@ -1553,14 +1531,7 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
                       key={`${item.kategori}-${item.rowIndex || idx}`}
                       className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-xs"
                     >
-                      <div className="min-w-0">
-                        <p className="font-bold truncate">{item.kategori}</p>
-                        <p className={`text-[11px] truncate mt-0.5 ${mutedText}`}>
-                          {item.akun}
-                          {item.catatan ? ` · ${item.catatan}` : ''}
-                          {item.rowIndex ? ` · Baris ${item.rowIndex}` : ''}
-                        </p>
-                      </div>
+                      <p className="font-bold truncate min-w-0">{item.kategori}</p>
                       <span className="font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0">
                         +{displayMoney(item.jumlah)}
                       </span>
@@ -1579,14 +1550,9 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
             {/* Right: Rincian Pengeluaran per Kategori */}
             <div className={`rounded-2xl border overflow-hidden ${cardSurface}`}>
               <div className={`px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-2 ${subtleBorder}`}>
-                <div>
-                  <h3 className="text-sm font-extrabold tracking-tight">
-                    Rincian Pengeluaran · {selectedMonthRow.monthLabel}
-                  </h3>
-                  <p className={`text-[11px] mt-0.5 ${mutedText}`}>
-                    Distribusi kategori spending bulan ini
-                  </p>
-                </div>
+                <h3 className="text-sm font-extrabold tracking-tight">
+                  Outcome · {selectedMonthRow.monthLabel}
+                </h3>
                 <span className="text-sm font-mono font-extrabold tabular-nums text-rose-600 dark:text-rose-400">
                   {displayMoney(selectedMonthRow.pengeluaran)}
                 </span>
@@ -1639,13 +1605,13 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
           {selectedMonthRow.accountBalancesList.length > 0 && (
             <div className={`rounded-2xl border overflow-hidden ${cardSurface}`}>
               <div className={`px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-2 ${subtleBorder}`}>
-                <div className="flex items-center gap-2">
-                  <Wallet className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <h3 className="text-sm font-extrabold tracking-tight">
-                    Snapshot Saldo Rekening · {selectedMonthRow.monthLabel} {selectedMonthRow.year}
+                <div className="flex items-center gap-2 min-w-0">
+                  <Wallet className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                  <h3 className="text-sm font-extrabold tracking-tight truncate">
+                    Rekening · {selectedMonthRow.monthLabel} {selectedMonthRow.year}
                   </h3>
                 </div>
-                <span className="text-xs font-mono font-bold tabular-nums">
+                <span className="text-xs font-mono font-bold tabular-nums whitespace-nowrap shrink-0">
                   Total {displayMoney(selectedMonthRow.totalAset)}
                 </span>
               </div>

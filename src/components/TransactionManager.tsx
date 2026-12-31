@@ -3,6 +3,7 @@ import { GlassContainer } from './GlassContainer';
 import { GlassButton } from './GlassButton';
 import { ConfirmationModal } from './ConfirmationModal';
 import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
+import { FormattedNumberInput } from './ui/FormattedNumberInput';
 import {
   Transaction,
   GlassSettings,
@@ -629,13 +630,12 @@ export const TransactionManager: React.FC<TransactionManagerProps> = ({
 
               <div>
                 <label className="text-xs text-slate-400 block mb-1 font-medium">Jumlah (Rp)</label>
-                <input
-                  type="number"
+                <FormattedNumberInput
                   required
-                  placeholder="Contoh: 150000"
+                  placeholder="Contoh: 150.000"
                   value={formJumlah}
-                  onChange={(e) => setFormJumlah(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-semibold"
+                  onValueChange={(val) => setFormJumlah(val)}
+                  className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-semibold tabular-nums"
                 />
               </div>
 

@@ -3,6 +3,7 @@ import { ConfirmationModal } from './ConfirmationModal';
 import { GlassSettings, BudgetCategory, SpendingBreakdownItem } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
+import { FormattedNumberInput } from './ui/FormattedNumberInput';
 import {
   AlertCircle,
   Pencil,
@@ -579,12 +580,11 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
                   <label className="block mb-1 font-bold text-[11px] opacity-75">
                     Kuota Bulanan (Rp)
                   </label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
                     value={formPlafon}
-                    onChange={(e) => setFormPlafon(e.target.value)}
-                    placeholder="300000"
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    onValueChange={(val) => setFormPlafon(val)}
+                    placeholder="300.000"
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                     required
                   />
                 </div>
@@ -593,12 +593,11 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
                   <label className="block mb-1 font-bold text-[11px] opacity-75">
                     Saldo Awal Lalu (Rp)
                   </label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
                     value={formSaldoAwal}
-                    onChange={(e) => setFormSaldoAwal(e.target.value)}
+                    onValueChange={(val) => setFormSaldoAwal(val)}
                     placeholder="0"
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                   />
                 </div>
               </div>
@@ -701,12 +700,11 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
                   <label className="block mb-1 font-bold text-[11px] opacity-75">
                     Kuota Bulanan (Rp)
                   </label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
                     value={formPlafon}
-                    onChange={(e) => setFormPlafon(e.target.value)}
-                    placeholder="500000"
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    onValueChange={(val) => setFormPlafon(val)}
+                    placeholder="500.000"
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                     required
                   />
                 </div>
@@ -715,12 +713,11 @@ export const BudgetingTracker: React.FC<BudgetingTrackerProps> = ({
                   <label className="block mb-1 font-bold text-[11px] opacity-75">
                     Saldo Awal Lalu (Rp)
                   </label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
                     value={formSaldoAwal}
-                    onChange={(e) => setFormSaldoAwal(e.target.value)}
+                    onValueChange={(val) => setFormSaldoAwal(val)}
                     placeholder="0"
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                   />
                 </div>
               </div>

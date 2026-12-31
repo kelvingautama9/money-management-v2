@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
+import { FormattedNumberInput } from './ui/FormattedNumberInput';
 import {
   getMonthlyInvestmentMetrics,
   computePortfolioAnalytics,
@@ -1614,17 +1615,16 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                     <span className="col-span-4 font-bold truncate" title={b.label}>
                       {b.label}
                     </span>
-                    <input
-                      type="number"
+                    <FormattedNumberInput
                       value={b.val}
-                      onChange={(e) => b.setVal(e.target.value)}
+                      onValueChange={(val) => b.setVal(val)}
                       placeholder="0"
                       className="col-span-4 px-2.5 py-2 rounded-lg text-xs liquid-glass-input font-mono font-bold tabular-nums"
                     />
-                    <input
-                      type="number"
+                    <FormattedNumberInput
+                      allowNegative
                       value={b.flow}
-                      onChange={(e) => b.setFlow(e.target.value)}
+                      onValueChange={(val) => b.setFlow(val)}
                       placeholder="0 (negatif jika WD)"
                       className="col-span-4 px-2.5 py-2 rounded-lg text-xs liquid-glass-input font-mono font-bold tabular-nums"
                     />
@@ -1754,12 +1754,11 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   <label className="block mb-1 font-bold text-[11px] opacity-75">
                     Nilai Akhir Bulan (Rp)
                   </label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
                     value={formValue}
-                    onChange={(e) => setFormValue(e.target.value)}
+                    onValueChange={(val) => setFormValue(val)}
                     placeholder="0"
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                     required
                   />
                 </div>
@@ -1768,12 +1767,12 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   <label className="block mb-1 font-bold text-[11px] opacity-75">
                     Deposit / WD Bulan Ini (Rp)
                   </label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
+                    allowNegative
                     value={formDeposit}
-                    onChange={(e) => setFormDeposit(e.target.value)}
+                    onValueChange={(val) => setFormDeposit(val)}
                     placeholder="0"
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                   />
                 </div>
               </div>
@@ -1867,11 +1866,10 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   <label className="block mb-1 font-bold text-[11px] opacity-75">
                     Nilai Akhir Bulan (Rp)
                   </label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
                     value={formValue}
-                    onChange={(e) => setFormValue(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    onValueChange={(val) => setFormValue(val)}
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                     required
                   />
                 </div>
@@ -1880,11 +1878,11 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   <label className="block mb-1 font-bold text-[11px] opacity-75">
                     Deposit / WD Bulan Ini (Rp)
                   </label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
+                    allowNegative
                     value={formDeposit}
-                    onChange={(e) => setFormDeposit(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold"
+                    onValueChange={(val) => setFormDeposit(val)}
+                    className="w-full px-3 py-2 rounded-xl text-xs liquid-glass-input font-mono font-bold tabular-nums"
                   />
                 </div>
               </div>
