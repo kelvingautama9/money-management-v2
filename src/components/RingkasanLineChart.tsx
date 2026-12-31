@@ -7,6 +7,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis }
 import { formatRupiah } from '../lib/sheetsApi';
 import { parseMonthTab, isUtilitySheetTab } from '../lib/dateUtils';
 import { InvestmentHistory, Transaction, SheetSummary } from '../types';
+import { FrostedGlassSelect } from './ui/FrostedGlassSelect';
 
 interface RingkasanLineChartProps {
   totalAset: number;
@@ -687,50 +688,24 @@ export const RingkasanLineChart: React.FC<RingkasanLineChartProps> = ({
     <div className="w-full flex flex-col gap-3 pt-1">
       {/* Uncontained Chart Header Row: TREND KEKAYAAN + Year Filter + Mode Controls */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center justify-between sm:justify-start gap-2.5 w-full sm:w-auto">
           <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-70">
             Trend Kekayaan
           </span>
           {availableYears.length > 1 && (
-            <div
-              className={`inline-flex items-center p-0.5 rounded-lg border ${
-                isDark ? 'bg-[#1a2130] border-[#2e3a4f]' : 'bg-stone-100 border-stone-200/90'
-              }`}
+            <FrostedGlassSelect
+              value={yearFilter === 'all' ? 'all' : String(yearFilter)}
+              isDark={isDark}
+              onChange={(val) => setYearFilter(val === 'all' ? 'all' : Number(val))}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-bold font-mono min-w-[84px]"
             >
-              <button
-                type="button"
-                onClick={() => setYearFilter('all')}
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
-                  yearFilter === 'all'
-                    ? isDark
-                      ? 'bg-[#131822] text-white border border-[#2e3a4f]'
-                      : 'bg-white text-slate-900 shadow-2xs'
-                    : isDark
-                    ? 'text-slate-400 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Semua
-              </button>
+              <option value="all">Semua</option>
               {availableYears.map((yr) => (
-                <button
-                  key={yr}
-                  type="button"
-                  onClick={() => setYearFilter(yr)}
-                  className={`text-[10px] font-bold font-mono px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
-                    yearFilter === yr
-                      ? isDark
-                        ? 'bg-[#131822] text-white border border-[#2e3a4f]'
-                        : 'bg-white text-slate-900 shadow-2xs'
-                      : isDark
-                      ? 'text-slate-400 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
+                <option key={yr} value={String(yr)}>
                   {yr}
-                </button>
+                </option>
               ))}
-            </div>
+            </FrostedGlassSelect>
           )}
         </div>
 

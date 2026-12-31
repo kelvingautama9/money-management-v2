@@ -316,52 +316,21 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12">
             {accounts.map((acc) => {
-              const isInvestasi = acc.nama.toLowerCase().includes('investasi');
-              const sharePct =
-                !isInvestasi && totalLiquidCash > 0
-                  ? Number(((acc.totalSaldo / totalLiquidCash) * 100).toFixed(1))
-                  : totalAllAssets > 0
-                  ? Number(((acc.totalSaldo / totalAllAssets) * 100).toFixed(1))
-                  : 0;
-
-              const act = accountActivityMap[acc.nama.trim().toLowerCase()];
-
-              // Useful, concise subtitle instead of redundant "Operasional / Aset Investasi • Awal: Rp..."
-              let usefulSubtitle = `${sharePct}% porsi saldo`;
-              if (act) {
-                if (act.outflow > 0 && act.inflow > 0) {
-                  usefulSubtitle = `Masuk ${formatRupiah(act.inflow)} · Keluar ${formatRupiah(act.outflow)}`;
-                } else if (act.outflow > 0) {
-                  usefulSubtitle = `Keluar ${formatRupiah(act.outflow)} bulan ini`;
-                } else if (act.inflow > 0) {
-                  usefulSubtitle = `Masuk ${formatRupiah(act.inflow)} bulan ini`;
-                }
-              }
-
               return (
                 <div
                   key={acc.nama}
-                  className="py-4 border-b border-current/10 flex items-center justify-between gap-3 group transition-colors"
+                  className="py-3.5 border-b border-current/10 flex items-center justify-between gap-3 group transition-colors"
                 >
                   <div className="flex items-center gap-3.5 min-w-0 flex-1">
                     <BankLogo name={acc.nama} size="lg" />
-                    <div className="min-w-0 flex-1">
-                      <h3
-                        className={`font-bold text-sm sm:text-[15px] tracking-tight truncate ${
-                          isLight ? 'text-slate-900' : 'text-white'
-                        }`}
-                        title={acc.nama}
-                      >
-                        {acc.nama}
-                      </h3>
-                      <span
-                        className={`text-xs block mt-0.5 truncate ${
-                          isLight ? 'text-slate-500' : 'text-slate-400'
-                        }`}
-                      >
-                        {usefulSubtitle}
-                      </span>
-                    </div>
+                    <h3
+                      className={`font-bold text-sm sm:text-[15px] tracking-tight truncate ${
+                        isLight ? 'text-slate-900' : 'text-white'
+                      }`}
+                      title={acc.nama}
+                    >
+                      {acc.nama}
+                    </h3>
                   </div>
 
                   <div className="flex items-center gap-2.5 shrink-0">
@@ -423,14 +392,9 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
       {/* 4. TRANSFER INTERNAL ANTAR REKENING (Containerless Section with Clean Top Hairline) */}
       <div className="pt-4 space-y-4">
-        <div>
-          <h2 className={`text-sm sm:text-base font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-            Transfer Internal Antar Rekening
-          </h2>
-          <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-            Pindahkan saldo antar bank atau kantong wallet tanpa mengubah total pemasukan/pengeluaran
-          </p>
-        </div>
+        <h2 className={`text-sm sm:text-base font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+          Transfer Internal Antar Rekening
+        </h2>
 
         {transferSuccess && (
           <div className="py-2.5 px-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">

@@ -605,11 +605,9 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
                   : `Rekap Bulanan ${selectedYear}`}
               </h1>
             </div>
-            <p className={`text-xs mt-1 ${mutedText}`}>
-              {viewMode === 'annual'
-                ? stats.rangeLabel
-                : `Rincian arus kas, sumber pemasukan, pengeluaran & saldo rekening`}
-            </p>
+            {viewMode === 'annual' && (
+              <p className={`text-xs mt-1 ${mutedText}`}>{stats.rangeLabel}</p>
+            )}
           </div>
 
           <div className="flex items-center flex-wrap gap-2">
@@ -1030,68 +1028,111 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
               </p>
             )}
 
-            {/* Selected Month KPI Grid */}
-            {selectedMonthRow && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
-                <div className={`sm:pr-4 sm:border-r ${subtleBorder}`}>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider block ${mutedText}`}>
-                    Pemasukan {selectedMonthRow.monthLabel}
-                  </span>
-                  <p className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums tracking-tight mt-1 text-emerald-600 dark:text-emerald-400">
-                    {displayMoney(selectedMonthRow.pemasukan)}
-                  </p>
-                  <p className={`text-[11px] mt-1.5 font-mono tabular-nums ${mutedText}`}>
-                    {selectedMonthRow.incomeItems.length > 0
-                      ? `${selectedMonthRow.incomeItems.length} transaksi Income`
-                      : prevMonthRow
-                      ? `Bln lalu: ${displayMoney(prevMonthRow.pemasukan)}`
-                      : 'Bulan pertama tercatat'}
-                  </p>
-                </div>
+            {/* Selected Month KPI Grid: Clean 2x2 (Mobile) -> 4-Column (Desktop) Hairline Matrix */}
+            {selectedMonthRow && (() => {
+              const expenseRatio =
+                selectedMonthRow.pemasukan > 0
+                  ? ((selectedMonthRow.pengeluaran / selectedMonthRow.pemasukan) * 100).toFixed(1)
+                  : null;
+              const isSurplus = selectedMonthRow.netCashflow >= 0;
+              const cellBg = isDark
+                ? 'bg-[#131822]'
+                : theme === 'beige'
+                ? 'bg-[#fdfbf7]'
+                : 'bg-white';
+              const gridGapBg = isDark
+                ? 'bg-[#263042]'
+                : theme === 'beige'
+                ? 'bg-[#e8e0d0]'
+                : 'bg-slate-200/80';
 
-                <div className={`lg:pr-4 lg:border-r ${subtleBorder}`}>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider block ${mutedText}`}>
-                    Pengeluaran {selectedMonthRow.monthLabel}
-                  </span>
-                  <p className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums tracking-tight mt-1 text-rose-600 dark:text-rose-400">
-                    {displayMoney(selectedMonthRow.pengeluaran)}
-                  </p>
-                  <p className={`text-[11px] mt-1.5 font-mono tabular-nums ${mutedText}`}>
-                    {selectedMonthRow.pemasukan > 0
-                      ? `${((selectedMonthRow.pengeluaran / selectedMonthRow.pemasukan) * 100).toFixed(1)}% dari pemasukan`
-                      : 'Rasio pengeluaran'}
-                  </p>
-                </div>
+              return (
+                <div
+                  className={`rounded-xl border overflow-hidden grid grid-cols-2 lg:grid-cols-4 gap-px ${subtleBorder} ${gridGapBg}`}
+                >
+                  {/* 1. Pemasukan */}
+                  <div className={`px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-2 min-w-0 ${cellBg}`}>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className={`text-[11px] font-semibold truncate ${mutedText}`}>
+                        Pemasukan
+                      </span>
+                    </div>
+                    <p className="text-[15px] sm:text-lg lg:text-xl font-extrabold font-mono tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400 truncate">
+                      {displayMoney(selectedMonthRow.pemasukan)}
+                    </p>
+                  </div>
 
-                <div className={`sm:pr-4 sm:border-r ${subtleBorder}`}>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider block ${mutedText}`}>
-                    Surplus / Defisit
-                  </span>
-                  <p
-                    className={`text-xl sm:text-2xl font-extrabold font-mono tabular-nums tracking-tight mt-1 ${
-                      selectedMonthRow.netCashflow >= 0
-                        ? 'text-blue-600 dark:text-blue-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }`}
-                  >
-                    {selectedMonthRow.netCashflow >= 0 ? '+' : ''}
-                    {displayMoney(selectedMonthRow.netCashflow)}
-                  </p>
-                  <p className={`text-[11px] mt-1.5 font-semibold ${mutedText}`}>
-                    Saving Rate: <span className="font-mono font-bold">{selectedMonthRow.savingRate}%</span>
-                  </p>
-                </div>
+                  {/* 2. Pengeluaran */}
+                  <div className={`px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-2 min-w-0 ${cellBg}`}>
+                    <div className="flex items-center justify-between gap-1.5 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+                        <span className={`text-[11px] font-semibold truncate ${mutedText}`}>
+                          Pengeluaran
+                        </span>
+                      </div>
+                      {expenseRatio && (
+                        <span className={`text-[11px] font-mono font-semibold tabular-nums shrink-0 ${mutedText}`}>
+                          {expenseRatio}%
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[15px] sm:text-lg lg:text-xl font-extrabold font-mono tabular-nums tracking-tight text-rose-600 dark:text-rose-400 truncate">
+                      {displayMoney(selectedMonthRow.pengeluaran)}
+                    </p>
+                  </div>
 
-                <div>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider block ${mutedText}`}>
-                    Total Aset Akhir Bulan
-                  </span>
-                  <p className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums tracking-tight mt-1">
-                    {displayMoney(selectedMonthRow.totalAset)}
-                  </p>
+                  {/* 3. Surplus / Defisit */}
+                  <div className={`px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-2 min-w-0 ${cellBg}`}>
+                    <div className="flex items-center justify-between gap-1.5 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isSurplus ? 'bg-blue-500' : 'bg-rose-500'
+                          }`}
+                        />
+                        <span className={`text-[11px] font-semibold truncate ${mutedText}`}>
+                          {isSurplus ? 'Surplus' : 'Defisit'}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[11px] font-mono font-semibold tabular-nums shrink-0 ${
+                          isSurplus
+                            ? 'text-blue-600/85 dark:text-blue-400/90'
+                            : 'text-rose-600/85 dark:text-rose-400/90'
+                        }`}
+                      >
+                        {selectedMonthRow.savingRate}%
+                      </span>
+                    </div>
+                    <p
+                      className={`text-[15px] sm:text-lg lg:text-xl font-extrabold font-mono tabular-nums tracking-tight truncate ${
+                        isSurplus
+                          ? 'text-blue-600 dark:text-blue-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {isSurplus ? '+' : ''}
+                      {displayMoney(selectedMonthRow.netCashflow)}
+                    </p>
+                  </div>
+
+                  {/* 4. Total Aset */}
+                  <div className={`px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-2 min-w-0 ${cellBg}`}>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0" />
+                      <span className={`text-[11px] font-semibold truncate ${mutedText}`}>
+                        Total Aset
+                      </span>
+                    </div>
+                    <p className="text-[15px] sm:text-lg lg:text-xl font-extrabold font-mono tabular-nums tracking-tight truncate">
+                      {displayMoney(selectedMonthRow.totalAset)}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
       </div>
