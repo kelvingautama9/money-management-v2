@@ -132,9 +132,21 @@ export const AssetPerformanceHeatmap: React.FC<AssetPerformanceHeatmapProps> = (
             <div className="flex items-center gap-2 flex-wrap text-xs font-mono tabular-nums opacity-75">
               {summaryStats.topPerformer && (
                 <span>
-                  Top:{' '}
-                  <strong className={isDark ? 'text-emerald-400' : 'text-[#065f46]'}>
-                    {summaryStats.topPerformer.asset} (+{summaryStats.topPerformer.roiPercent}%)
+                  Best:{' '}
+                  <strong
+                    className={
+                      summaryStats.topPerformer.roiPercent >= 0
+                        ? isDark
+                          ? 'text-emerald-400'
+                          : 'text-[#065f46]'
+                        : isDark
+                        ? 'text-rose-400'
+                        : 'text-[#9f1239]'
+                    }
+                  >
+                    {summaryStats.topPerformer.asset} (
+                    {summaryStats.topPerformer.roiPercent >= 0 ? '+' : ''}
+                    {summaryStats.topPerformer.roiPercent}%)
                   </strong>
                 </span>
               )}
@@ -142,7 +154,7 @@ export const AssetPerformanceHeatmap: React.FC<AssetPerformanceHeatmapProps> = (
                 <>
                   <span aria-hidden="true">·</span>
                   <span>
-                    Lag:{' '}
+                    Worst:{' '}
                     <strong className={isDark ? 'text-rose-400' : 'text-[#9f1239]'}>
                       {summaryStats.underperformer.asset} ({summaryStats.underperformer.roiPercent}%)
                     </strong>
@@ -151,12 +163,12 @@ export const AssetPerformanceHeatmap: React.FC<AssetPerformanceHeatmapProps> = (
               )}
               <span aria-hidden="true">·</span>
               <span>
-                Win Rate Aset: <strong>{summaryStats.positivePct}%</strong>
+                Win Rate: <strong>{summaryStats.positivePct}%</strong>
               </span>
             </div>
           ) : (
             <p className="text-xs opacity-65">
-              Klik baris aset untuk memfilter transaksi di bawah
+              Klik aset untuk memfilter transaksi di bawah
             </p>
           )}
         </div>
@@ -213,9 +225,9 @@ export const AssetPerformanceHeatmap: React.FC<AssetPerformanceHeatmapProps> = (
                 ? 'bg-[#131822] border-white/10 text-slate-300 hover:bg-white/10'
                 : 'bg-black/[0.04] border-black/10 text-slate-700 hover:bg-black/[0.08]'
             }`}
-            title="Ganti metrik utama (% ROI vs Nominal Rupiah)"
+            title="Ganti tampilan utama (% ROI vs Nominal PnL)"
           >
-            {metricDisplay === 'percent' ? '% ROI' : 'Rp Laba'}
+            {metricDisplay === 'percent' ? '% ROI' : 'Rp PnL'}
           </button>
         </div>
       </div>
@@ -223,13 +235,18 @@ export const AssetPerformanceHeatmap: React.FC<AssetPerformanceHeatmapProps> = (
       {/* Compact Editorial Multi-Column Hairline List (Zero AI-Slop Colored Box Containers) */}
       {assetGroups.length === 0 ? (
         <div className="py-6 text-center text-xs opacity-65">
-          Belum ada data sebaran aset aktif pada filter ini.
+          Belum ada data kinerja aset pada filter ini.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8">
           {assetGroups.map((group) => {
             const isSelected = selectedAssetFilter === group.asset;
             const isProfit = group.roiPercent >= 0;
+            const statusParts: string[] = [];
+            if (group.floatingCount > 0) statusParts.push(`${group.floatingCount} Open`);
+            if (group.realizedCount > 0) statusParts.push(`${group.realizedCount} Closed`);
+            const positionLabel =
+              statusParts.length > 0 ? statusParts.join(', ') : `${group.tradesCount} Posisi`;
 
             return (
               <div
@@ -254,7 +271,7 @@ export const AssetPerformanceHeatmap: React.FC<AssetPerformanceHeatmapProps> = (
                     </span>
                   </div>
                   <span className="text-[11px] font-mono tabular-nums opacity-55 block mt-0.5 truncate">
-                    {group.tradesCount} Trx ({group.floatingCount}F/{group.realizedCount}R) · Modal {formatCondensed(group.totalNominal, false)}
+                    {positionLabel} · Entry {formatCondensed(group.totalNominal, false)}
                   </span>
                 </div>
 

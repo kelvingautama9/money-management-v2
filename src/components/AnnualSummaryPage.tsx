@@ -476,8 +476,8 @@ export const AnnualSummaryPage: React.FC<AnnualSummaryPageProps> = ({
       rows.length === 0
         ? `Belum ada tab bulan untuk ${selectedYear}`
         : rows.length === 1
-        ? `${rows[0].monthLabel} ${selectedYear} · 1 Bulan Tercatat`
-        : `${rows[0].monthLabel} – ${rows[rows.length - 1].monthLabel} ${selectedYear} · ${rows.length} Bulan Tercatat`;
+        ? `${rows[0].monthLabel} ${selectedYear}`
+        : `${rows[0].monthLabel} – ${rows[rows.length - 1].monthLabel} ${selectedYear}`;
 
     return {
       activeCount: activeRows.length,

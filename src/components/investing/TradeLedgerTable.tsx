@@ -293,9 +293,6 @@ export const TradeLedgerTable: React.FC<TradeLedgerTableProps> = ({
           <h2 className="text-sm sm:text-base font-extrabold tracking-tight">
             Rekap Investment
           </h2>
-          <span className="text-xs font-mono tabular-nums opacity-60">
-            · {trades.length} transaksi
-          </span>
           {selectedAssetFilter && (
             <button
               onClick={onClearAssetFilter}

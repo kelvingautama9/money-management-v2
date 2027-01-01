@@ -3,6 +3,7 @@ import { InvestmentAsset, InvestmentHistory, GlassSettings, Transaction } from '
 import { formatRupiah } from '../lib/sheetsApi';
 import { triggerHaptic } from '../lib/haptics';
 import { getMonthlyInvestmentMetrics } from '../lib/investmentUtils';
+import { parseMonthTab } from '../lib/dateUtils';
 import { FinancialAnalysisData } from '../lib/geminiFinancialService';
 import {
   FileDown,
@@ -201,23 +202,26 @@ export const InvestmentAuditReportPreviewModal: React.FC<InvestmentAuditReportPr
 
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = pdf.internal.pageSize.getHeight();
-      const imgWidth = pdfWidth;
-      const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+      const pad = 6;
+      const maxW = pdfWidth - pad * 2;
+      const maxH = pdfHeight - pad * 2;
+      const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+      const renderW = canvas.width * ratio;
+      const renderH = canvas.height * ratio;
+      const offsetX = (pdfWidth - renderW) / 2;
+      const offsetY = pad;
 
-      let heightLeft = imgHeight;
-      let position = 0;
+      pdf.addImage(imgData, 'JPEG', offsetX, offsetY, renderW, renderH, undefined, 'FAST');
 
-      pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
-      heightLeft -= pdfHeight;
+      const parsedAuditPeriod = parseMonthTab(currentSheetName || '', 2026);
+      const auditPeriodLabel = parsedAuditPeriod.isValidMonth
+        ? parsedAuditPeriod.fullLabel
+        : /\d{4}/.test(currentSheetName || '')
+        ? currentSheetName
+        : `${currentSheetName} 2026`;
+      const auditSlug = auditPeriodLabel.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-      while (heightLeft > 0) {
-        position = heightLeft - pdfHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
-        heightLeft -= pdfHeight;
-      }
-
-      pdf.save(`Laporan-Audit-Investasi-${currentSheetName.toUpperCase()}-2026.pdf`);
+      pdf.save(`Laporan-Audit-Investasi-${auditSlug}.pdf`);
       triggerHaptic('success');
     } catch (err: any) {
       console.error('Gagal generate PDF Audit Investasi:', err);
@@ -468,7 +472,7 @@ export const InvestmentAuditReportPreviewModal: React.FC<InvestmentAuditReportPr
                   Laporan Resmi Eksekutif
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
-                  ID: INV-AUD-{currentSheetName.toUpperCase()}-2026
+                  ID: INV-AUD-{(parseMonthTab(currentSheetName || '', 2026).isValidMonth ? parseMonthTab(currentSheetName || '', 2026).fullLabel : currentSheetName).toUpperCase().replace(/\s+/g, '-')}
                 </span>
               </div>
               <h1 style={{ color: '#020617' }} className="text-xl sm:text-2xl font-black tracking-tight text-slate-950 uppercase pt-0.5">
@@ -482,7 +486,7 @@ export const InvestmentAuditReportPreviewModal: React.FC<InvestmentAuditReportPr
             <div className="text-left sm:text-right shrink-0 space-y-0.5 text-xs text-slate-600 bg-slate-50 sm:bg-transparent p-3 sm:p-0 rounded-xl border sm:border-0 border-slate-200">
               <div style={{ color: '#0f172a' }} className="font-bold text-slate-900 flex items-center sm:justify-end gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-purple-600" />
-                <span>Periode: {currentSheetName} 2026</span>
+                <span>Periode: {parseMonthTab(currentSheetName || '', 2026).isValidMonth ? parseMonthTab(currentSheetName || '', 2026).fullLabel : currentSheetName}</span>
               </div>
               <div style={{ color: '#475569' }}>Tanggal Audit: {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
               <div style={{ color: '#047857' }} className="text-[11px] text-emerald-700 font-bold flex items-center sm:justify-end gap-1">

@@ -93,9 +93,6 @@ export const ActiveAssetsSummaryTable: React.FC<ActiveAssetsSummaryTableProps> =
           <h3 className="text-sm sm:text-base font-extrabold tracking-tight">
             Aset Investasi
           </h3>
-          <span className="text-xs font-mono opacity-60">
-            · {activeItems.length} Aset
-          </span>
         </div>
 
         {selectedAssetFilter && (

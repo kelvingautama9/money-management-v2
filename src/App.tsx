@@ -1589,7 +1589,7 @@ export default function App() {
                       actualSpend: reconciled.actualSpend,
                       sisa: reconciled.sisa,
                       keterangan: sheetBud.keterangan || (reconciled.sisa > 0 ? `Sisa: ${formatRupiah(reconciled.sisa)}` : 'Anggaran Terserap'),
-                      akunTerkait: 'Bank BCA',
+                      akunTerkait: '',
                       sheetCell: sheetBud.sheetCell,
                       sheetRow: sheetBud.sheetRow,
                       sheetCol: sheetBud.sheetCol
@@ -2345,7 +2345,7 @@ export default function App() {
                     actualSpend: reconciled.actualSpend,
                     sisa: reconciled.sisa,
                     keterangan: sheetBud.keterangan || (reconciled.sisa > 0 ? `Sisa: ${formatRupiah(reconciled.sisa)}` : 'Anggaran Terserap'),
-                    akunTerkait: 'Bank BCA',
+                    akunTerkait: '',
                     sheetCell: sheetBud.sheetCell,
                     sheetRow: sheetBud.sheetRow,
                     sheetCol: sheetBud.sheetCol
@@ -3275,11 +3275,14 @@ export default function App() {
         sisaSaldoIncome={sisaSaldoIncome}
         cashStandbyDanaDarurat={cashStandbyDanaDarurat}
         totalInvestment={totalInvestment}
-        transactions={transactions}
+        transactions={activeTransactions}
         budgets={budgets}
         accounts={accounts}
-        assets={assets}
-        history={history}
+        assets={activeAssets}
+        history={activeHistory}
+        portfolioLog={portfolioLog}
+        investingTrades={investingTrades}
+        investingActiveSummaries={investingActiveSummaries}
         emergencyFund={emergencyFund}
         settings={glassSettings}
       />

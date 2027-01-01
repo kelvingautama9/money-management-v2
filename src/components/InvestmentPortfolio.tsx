@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { GlassContainer } from './GlassContainer';
 import {
   GlassSettings,
@@ -40,6 +41,7 @@ import {
   Printer,
   ShieldCheck,
   ChevronRight,
+  ChevronDown,
   PieChart as PieChartIcon,
   RefreshCw,
   FileSpreadsheet,
@@ -175,6 +177,7 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
   const purePnl = monthlyMetrics.purePnl;
   const prevNetWorth = monthlyMetrics.prevNetWorth;
   const [selectedHistoryYear, setSelectedHistoryYear] = useState<'all' | number>('all');
+  const [showPerformanceTable, setShowPerformanceTable] = useState<boolean>(false);
 
   // Closing Log Modal state (Formula-safe input into PORTOFOLIO LOG C:J)
   const [isClosingModalOpen, setIsClosingModalOpen] = useState(false);
@@ -1049,23 +1052,15 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
       {/* Containerless Full-Width Section: Performa Investasi Bulanan (Single Source of Truth: PORTOFOLIO LOG) */}
       {hasSheetData && (history.length > 0 || Boolean(portfolioLog)) && (
         <section className="pt-2 space-y-4">
-          {/* Header Row with Period Filter + Primary Action */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-1 pb-3 border-b border-slate-300/80 dark:border-white/15">
-            <div>
-              <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Performa Investasi Bulanan
-              </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {portfolioLog ? portfolioLog.tabName : 'Riwayat Closing'} · {analytics.closedCount} bulan tercatat
-                {selectedHistoryYear !== 'all' && analytics.startingCapital > 0 && analytics.startingLabel
-                  ? ` · Saldo awal dari: ${analytics.startingLabel}`
-                  : ''}
-              </p>
-            </div>
+          {/* Header Row with Period Filter + Primary Action + Hide/Show Table Toggle */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
+            <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+              Performa Investasi Bulanan
+            </h4>
 
             <div className="flex items-center gap-2 flex-wrap">
               {availableHistoryYears.length > 0 && (
-                <div className="min-w-[126px]">
+                <div className="min-w-[122px]">
                   <FrostedGlassSelect
                     value={String(selectedHistoryYear)}
                     isDark={isDark}
@@ -1095,17 +1090,59 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   <span>Catat Closing</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setShowPerformanceTable((prev) => !prev);
+                }}
+                aria-expanded={showPerformanceTable}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${
+                  showPerformanceTable
+                    ? isDark
+                      ? 'bg-white/10 border-white/20 text-white'
+                      : 'bg-slate-900 border-slate-900 text-white'
+                    : isDark
+                    ? 'bg-[#131822] border-[#263042] text-slate-200 hover:bg-white/5'
+                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span>{showPerformanceTable ? 'Sembunyikan' : 'Lihat Tabel'}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-300 ease-out ${
+                    showPerformanceTable ? 'rotate-180' : 'rotate-0'
+                  }`}
+                />
+              </button>
             </div>
           </div>
 
-          {/* Financial Summary Strip (4 Clean Hairline-Separated Metrics in Plain Financial Terms) */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 px-1 pb-3 border-b border-slate-200/80 dark:border-white/10">
-            <div>
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+          {/* Clean 3-Column Financial Summary Matrix */}
+          <div
+            className={`rounded-xl border overflow-hidden grid grid-cols-2 sm:grid-cols-3 gap-px ${
+              isDark
+                ? 'border-[#263042] bg-[#263042]'
+                : settings.themeMode === 'beige'
+                ? 'border-[#dfd7c6] bg-[#e8e0d0]'
+                : 'border-slate-200/90 bg-slate-200/80'
+            }`}
+          >
+            {/* 1. Total Profit */}
+            <div
+              className={`px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-1.5 min-w-0 ${
+                isDark
+                  ? 'bg-[#131822]'
+                  : settings.themeMode === 'beige'
+                  ? 'bg-[#fdfbf7]'
+                  : 'bg-white'
+              }`}
+            >
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
                 Total Profit ({periodLabel})
               </span>
               <span
-                className={`text-sm sm:text-base font-mono font-extrabold tabular-nums block mt-0.5 ${
+                className={`text-[15px] sm:text-lg font-mono font-extrabold tabular-nums tracking-tight truncate ${
                   displayProfit2026 > 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : displayProfit2026 < 0
@@ -1119,17 +1156,23 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
                   ? `-${formatRupiah(Math.abs(displayProfit2026))}`
                   : 'Rp 0'}
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums block mt-0.5">
-                Return vs Modal: {analytics.roiPercent > 0 ? `+${analytics.roiPercent}%` : `${analytics.roiPercent}%`}
-              </span>
             </div>
 
-            <div>
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+            {/* 2. Total Return */}
+            <div
+              className={`px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-1.5 min-w-0 ${
+                isDark
+                  ? 'bg-[#131822]'
+                  : settings.themeMode === 'beige'
+                  ? 'bg-[#fdfbf7]'
+                  : 'bg-white'
+              }`}
+            >
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
                 Total Return ({periodLabel})
               </span>
               <span
-                className={`text-sm sm:text-base font-mono font-extrabold tabular-nums block mt-0.5 ${
+                className={`text-[15px] sm:text-lg font-mono font-extrabold tabular-nums tracking-tight truncate ${
                   analytics.twrPercent > 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : analytics.twrPercent < 0
@@ -1139,48 +1182,39 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
               >
                 {analytics.twrPercent > 0 ? `+${analytics.twrPercent}%` : `${analytics.twrPercent}%`}
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
-                Akumulasi performa bulanan
-              </span>
             </div>
 
-            <div>
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
-                Total Setor / Tarik ({periodLabel})
-              </span>
-              <span
-                className={`text-sm sm:text-base font-mono font-extrabold tabular-nums block mt-0.5 ${
-                  analytics.totalNetDeposit > 0
-                    ? 'text-sky-600 dark:text-sky-400'
-                    : analytics.totalNetDeposit < 0
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-slate-900 dark:text-white'
-                }`}
-              >
-                {analytics.totalNetDeposit > 0
-                  ? `+${formatRupiah(analytics.totalNetDeposit)}`
-                  : analytics.totalNetDeposit < 0
-                  ? `-${formatRupiah(Math.abs(analytics.totalNetDeposit))}`
-                  : 'Rp 0'}
-              </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
-                Selisih dana masuk & keluar
-              </span>
-            </div>
-
-            <div>
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+            {/* 3. Nilai Akhir Portofolio */}
+            <div
+              className={`col-span-2 sm:col-span-1 px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-1.5 min-w-0 ${
+                isDark
+                  ? 'bg-[#131822]'
+                  : settings.themeMode === 'beige'
+                  ? 'bg-[#fdfbf7]'
+                  : 'bg-white'
+              }`}
+            >
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
                 Nilai Akhir Portofolio
               </span>
-              <span className="text-sm sm:text-base font-mono font-extrabold tabular-nums text-slate-900 dark:text-white block mt-0.5">
+              <span className="text-[15px] sm:text-lg font-mono font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white truncate">
                 {formatRupiah(analytics.endingNetWorth || analytics.startingCapital)}
-              </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums block mt-0.5">
-                Total Modal: {formatRupiah(analytics.netInvestedCapital)}
               </span>
             </div>
           </div>
 
+          {/* Smooth Animated Collapsible Monthly Performance Table List */}
+          <AnimatePresence initial={false}>
+            {showPerformanceTable && (
+              <motion.div
+                key="monthly-performance-table"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="space-y-4 pt-1">
           {/* Monthly Performance Table or Empty State for Selected Year */}
           {filteredHistory.length > 0 ? (
             <div className="overflow-x-auto pb-1">
@@ -1488,6 +1522,10 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
               )}
             </div>
           )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </section>
       )}
 
@@ -1976,17 +2014,27 @@ export const InvestmentPortfolio: React.FC<InvestmentPortfolioProps> = ({
         isOpen={isAuditModalOpen}
         onClose={() => setIsAuditModalOpen(false)}
         currentSheetName={currentSheetName}
-        totalAset={totalAset ?? (activeAssets.reduce((s, a) => s + (a.nilaiAkhirBulan || 0), 0) + cashStandby)}
+        totalAset={
+          totalAset ??
+          ((totalCurrentInvestment || analytics.endingNetWorth) + cashStandby)
+        }
         totalIncome={totalIncome ?? 0}
         totalExpense={totalExpense ?? 0}
         sisaSaldoIncome={sisaSaldoIncome ?? 0}
         cashStandbyDanaDarurat={cashStandby}
-        totalInvestment={activeAssets.reduce((s, a) => s + (a.nilaiAkhirBulan || 0), 0)}
+        totalInvestment={
+          totalCurrentInvestment > 0
+            ? totalCurrentInvestment
+            : analytics.endingNetWorth > 0
+            ? analytics.endingNetWorth
+            : activeAssets.reduce((s, a) => s + (a.nilaiAkhirBulan || 0), 0)
+        }
         transactions={transactions}
         budgets={budgets}
         accounts={accounts}
         assets={activeAssets}
         history={history}
+        portfolioLog={portfolioLog}
         emergencyFund={emergencyFund}
         settings={settings}
       />
